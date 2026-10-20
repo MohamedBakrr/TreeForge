@@ -1,0 +1,64 @@
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { describe, expect, it } from 'vitest';
+import { graphLessonList } from '../../graphs/lessons/graphLessons';
+import { LearningHub } from './LearningHub';
+
+/**
+ * Hub contract: four tree chapters, seven graph/game-tree chapters, every row
+ * deep-linking to its lesson, plus the two workspace CTAs.
+ */
+
+function renderHub() {
+    return render(
+        <MemoryRouter initialEntries={['/learn']}>
+            <Routes>
+                <Route path="/learn" element={<LearningHub />} />
+            </Routes>
+        </MemoryRouter>,
+    );
+}
+
+describe('LearningHub', () => {
+    it('lists all four tree chapters with their lesson links', () => {
+        const { container } = renderHub();
+
+        for (const id of ['general-tree', 'binary-tree', 'bst', 'avl']) {
+            expect(container.querySelector(`a[href="/learn/${id}"]`), id).toBeTruthy();
+        }
+        expect(screen.getByText('01')).toBeTruthy();
+        expect(screen.getByText('04')).toBeTruthy();
+    });
+
+    it('lists all seven graph and game-tree chapters', () => {
+        const { container } = renderHub();
+
+        expect(screen.getByText('LEARNING GUIDE / 11 CHAPTERS')).toBeTruthy();
+        expect(screen.getByRole('heading', { level: 2, name: 'Then follow the search.' })).toBeTruthy();
+        expect(graphLessonList).toHaveLength(7);
+
+        for (const lesson of graphLessonList) {
+            const link = container.querySelector(`a[href="/learn/graphs/${lesson.id}"]`);
+            expect(link, lesson.id).toBeTruthy();
+            expect(link?.textContent).toContain(lesson.title);
+        }
+
+        // Continuous numbering continues the tree chapters: 05 … 11.
+        expect(screen.getByText('05')).toBeTruthy();
+        expect(screen.getByText('11')).toBeTruthy();
+        // 5 search chapters + 2 game-tree chapters carry the family tags.
+        expect(screen.getAllByText('SEARCH')).toHaveLength(5);
+        expect(screen.getAllByText('GAME TREES')).toHaveLength(2);
+    });
+
+    it('offers both workspace calls to action', () => {
+        renderHub();
+
+        expect(
+            screen.getByRole('link', { name: /Open the BST workspace/ }).getAttribute('href'),
+        ).toBe('/workspace/bst');
+        expect(
+            screen.getByRole('link', { name: /Open the graph workspace/ }).getAttribute('href'),
+        ).toBe('/workspace/graphs');
+    });
+});

@@ -3,6 +3,8 @@ import { LandingPage } from '../features/landing/pages/LandingPage'
 import { WorkspacePage } from '../features/workspace/pages/WorkspacePage'
 import { LearningHub } from '../features/learning/pages/LearningHub'
 import { TreeLessonPage } from '../features/learning/pages/TreeLessonPage'
+import { GraphLessonPage } from '../features/graphs/lessons/GraphLessonPage'
+import { GraphWorkspacePage } from '../features/graphs/workspace/GraphWorkspacePage'
 import { SeoHead } from './SeoHead'
 
 function NotFoundPage() {
@@ -38,8 +40,19 @@ export const router = createBrowserRouter([
         element: <TreeLessonPage />
     },
     {
+        // Static "graphs" outranks the dynamic tree segment above it,
+        // so /learn/graphs/dfs lands here, never in a tree lesson.
+        path: '/learn/graphs/:algoId',
+        element: <GraphLessonPage />,
+    },
+    {
         path: '/workspace/:treeType',
         element: <WorkspacePage />,
+    },
+    {
+        // Static "graphs" outranks :treeType for /workspace/graphs.
+        path: '/workspace/graphs',
+        element: <GraphWorkspacePage />,
     },
     {
         path: '*',
