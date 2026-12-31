@@ -160,25 +160,31 @@ export function validateRunConfig(model: GraphModel, config: SearchConfig): Vali
     }
 
     if (requirements.needsNonNegativeWeights) {
-        for (const edge of model.edges) {
-            if (edge.weight < 0) {
-                const source = model.nodes.find((node) => node.id === edge.source)?.label ?? edge.source;
-                const target = model.nodes.find((node) => node.id === edge.target)?.label ?? edge.target;
-                issues.push({
-                    path: 'edges',
-                    message: `${config.algorithm.toUpperCase()} requires non-negative edge weights, but ${source} → ${target} weighs ${edge.weight}.`,
-                });
-            }
+        const negative = model.edges.filter((edge) => edge.weight < 0);
+        if (negative.length > 0) {
+            const label = (id: string) => model.nodes.find((node) => node.id === id)?.label ?? id;
+            const list = negative.map((edge) => `${label(edge.source)} → ${label(edge.target)} (${edge.weight})`).join(', ');
+            issues.push({
+                path: 'edges',
+                message: `${config.algorithm.toUpperCase()} requires non-negative edge weights, but these are negative: ${list}.`,
+            });
         }
     }
 
     if (requirements.needsHeuristics) {
-        for (const node of model.nodes) {
-            if (node.heuristic === undefined) {
-                issues.push({ path: 'nodes', message: `A* needs a heuristic h(n) for every node, but ${node.label} has none.` });
-            } else if (node.heuristic < 0) {
-                issues.push({ path: 'nodes', message: `Heuristic values must be non-negative, but ${node.label} has h = ${node.heuristic}.` });
-            }
+        const missing = model.nodes.filter((node) => node.heuristic === undefined);
+        if (missing.length > 0) {
+            issues.push({
+                path: 'nodes',
+                message: `A* needs a heuristic h(n) for every node. Missing on: ${missing.map((node) => node.label).join(', ')}. Set h(n) per node, fill the missing ones with 0, or auto-compute them from the goal distance.`,
+            });
+        }
+        const negative = model.nodes.filter((node) => node.heuristic !== undefined && node.heuristic < 0);
+        if (negative.length > 0) {
+            issues.push({
+                path: 'nodes',
+                message: `Heuristic values must be non-negative, but these are negative: ${negative.map((node) => `${node.label} (h = ${node.heuristic})`).join(', ')}.`,
+            });
         }
     }
 

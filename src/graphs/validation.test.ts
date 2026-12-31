@@ -162,7 +162,7 @@ describe('validateRunConfig', () => {
         const negative = buildGraph([['A', 'B', -2]]);
         const negativeMessages = issueMessages(negative, configFor(negative, { algorithm: 'ucs' }));
         expect(negativeMessages).toContain('UCS requires non-negative edge weights');
-        expect(negativeMessages).toContain('A → B weighs -2');
+        expect(negativeMessages).toContain('A → B (-2)');
         expect(issueMessages(negative, configFor(negative, { algorithm: 'dijkstra' })))
             .toContain('requires non-negative');
         expect(issueMessages(negative, configFor(negative, { algorithm: 'dfs' }))).toBe('');

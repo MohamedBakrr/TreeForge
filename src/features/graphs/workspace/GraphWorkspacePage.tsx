@@ -51,6 +51,7 @@ import {
 import { buildGameExample, gameExamples } from '../../../graphs/examples/game-examples';
 import { buildExampleGraph, getSearchExample, searchExamples } from '../../../graphs/examples/search-examples';
 import { validateRunConfig } from '../../../graphs/validation';
+import { euclideanHeuristics, fillMissingHeuristics, missingHeuristicNodes } from '../../../graphs/weights';
 import { PlaybackControls } from '../playback/PlaybackControls';
 import { usePlayback } from '../playback/usePlayback';
 import { GameTreeCanvas } from './GameTreeCanvas';
@@ -553,6 +554,28 @@ export function GraphWorkspacePage() {
                                 )}
 
                                 {error && <p role="alert" className="text-[13px] leading-5 text-error">{error}</p>}
+                                {customMode && algorithm === 'astar' && missingHeuristicNodes(customModel).length > 0 && (
+                                    <div className="flex flex-col gap-1.5 rounded-lg border border-white/10 p-2">
+                                        <p className="text-xs leading-5 text-text-secondary">
+                                            Missing h(n) on {missingHeuristicNodes(customModel).map((node) => node.label).join(', ')}.
+                                            Double-click a node to set it, use the Editor list, or:
+                                        </p>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            <button type="button" className="tf-button tf-button-secondary min-h-9 flex-1 px-2 text-xs" onClick={() => { editCustomModel(fillMissingHeuristics(customModel, 0)); setEditorNotice('Missing h(n) filled with 0 — A* now behaves like UCS there.'); }}>
+                                                Fill missing with 0
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="tf-button tf-button-secondary min-h-9 flex-1 px-2 text-xs disabled:opacity-50"
+                                                disabled={!effectiveCustomGoalId}
+                                                title={effectiveCustomGoalId ? 'h(n) = straight-line distance to the goal, scaled to edge weights' : 'Pick a goal first'}
+                                                onClick={() => { if (effectiveCustomGoalId) { editCustomModel(euclideanHeuristics(customModel, effectiveCustomGoalId)); setEditorNotice('h(n) computed from straight-line distance to the goal, scaled to your edge weights.'); } }}
+                                            >
+                                                Auto h(n) from goal
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </SettingsSection>
 
@@ -605,11 +628,44 @@ export function GraphWorkspacePage() {
                                             </div>
                                         </div>
                                     )}
+                                    {(customModel.nodes.length > 0 || customModel.edges.length > 0) && (
+                                        <details className="border-t border-white/10 pt-2">
+                                            <summary className="cursor-pointer text-[13px] text-text-secondary">All weights &amp; h(n)</summary>
+                                            <p className="mt-1 text-xs leading-5 text-text-muted">Tip: click an edge weight, or double-click a node/edge on the canvas.</p>
+                                            <div className="tf-scroll mt-2 flex max-h-56 flex-col gap-1 overflow-y-auto pr-1">
+                                                {customModel.nodes.map((node) => (
+                                                    <label key={node.id} className="flex items-center gap-2 text-[13px]">
+                                                        <span className="w-16 shrink-0 font-mono">h({node.label})</span>
+                                                        <input
+                                                            aria-label={`Heuristic for node ${node.label}`}
+                                                            className="tf-input min-w-0 flex-1"
+                                                            type="number" step="any" min={0}
+                                                            value={node.heuristic ?? ''}
+                                                            placeholder="missing"
+                                                            onChange={(event) => { const raw = event.target.value; const result = setNodeHeuristic(customModel, node.id, raw === '' ? undefined : Number(raw)); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }}
+                                                        />
+                                                    </label>
+                                                ))}
+                                                {customModel.edges.map((edge) => (
+                                                    <label key={edge.id} className="flex items-center gap-2 text-[13px]">
+                                                        <span className="w-16 shrink-0 truncate font-mono">{labelMap.get(edge.source)}{customModel.direction === 'directed' ? '→' : '—'}{labelMap.get(edge.target)}</span>
+                                                        <input
+                                                            aria-label={`Weight of edge ${labelMap.get(edge.source)} to ${labelMap.get(edge.target)}`}
+                                                            className="tf-input min-w-0 flex-1"
+                                                            type="number" step="any"
+                                                            value={edge.weight}
+                                                            onChange={(event) => { if (event.target.value === '') return; const result = setEdgeWeight(customModel, edge.id, Number(event.target.value)); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }}
+                                                        />
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        </details>
+                                    )}
                                     {selectedEdge && (
                                         <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
                                             <p className="tf-eyebrow">Edge {labelMap.get(selectedEdge.source)} {customModel.direction === 'directed' ? '→' : '—'} {labelMap.get(selectedEdge.target)}</p>
                                             <div className="flex items-center gap-1">
-                                                <input aria-label="Edge weight" title="Weight" className="tf-input" type="number" step="any" value={selectedEdge.weight} onChange={(event) => { const result = setEdgeWeight(customModel, selectedEdge.id, Number(event.target.value)); if (result.ok) editCustomModel(result.model); }} />
+                                                <input aria-label="Edge weight" title="Weight" className="tf-input" type="number" step="any" value={selectedEdge.weight} onChange={(event) => { if (event.target.value === '') return; const result = setEdgeWeight(customModel, selectedEdge.id, Number(event.target.value)); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }} />
                                                 <button type="button" title="Delete edge" aria-label="Delete edge" className="tf-icon-btn hover:!text-error" onClick={() => { editCustomModel(removeEdge(customModel, selectedEdge.id)); setSelectedEdgeId(null); }}><Trash2 aria-hidden="true" size={15} /></button>
                                             </div>
                                         </div>
@@ -760,6 +816,9 @@ export function GraphWorkspacePage() {
                                                 onToolChange={(nextTool) => { setTool(nextTool); setConnectFromId(null); }}
                                                 onNodeActivate={handleNodeActivate}
                                                 onEdgeActivate={handleEdgeActivate}
+                                                showHeuristics={algorithm === 'astar'}
+                                                onSetEdgeWeight={(edgeId, weight) => { const result = setEdgeWeight(customModel, edgeId, weight); if (result.ok) { editCustomModel(result.model); setEditorNotice('Edge weight updated.'); } else setEditorNotice(result.error); }}
+                                                onSetNodeHeuristic={(nodeId, heuristic) => { const result = setNodeHeuristic(customModel, nodeId, heuristic); if (result.ok) { editCustomModel(result.model); setEditorNotice(heuristic === undefined ? 'h(n) cleared.' : 'h(n) updated.'); } else setEditorNotice(result.error); }}
                                                 onBackgroundActivate={() => {
                                                     setSelectedNodeId(null);
                                                     setSelectedNodeIds(new Set());
@@ -778,7 +837,7 @@ export function GraphWorkspacePage() {
                                             />
                                         )}
                                         <CanvasLegend text={customMode
-                                            ? 'lime start · dashed goal · cyan selected · drag empty space to marquee'
+                                            ? 'click edge weight / double-click node to edit · drag empty space to marquee'
                                             : 'filled start · dashed goal · thick path'} />
                                     </figure>
                                 </div>
