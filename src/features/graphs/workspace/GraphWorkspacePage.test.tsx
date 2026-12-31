@@ -220,7 +220,7 @@ describe('GraphWorkspacePage', () => {
         const output = screen.getByRole('complementary', { name: 'Graph output and trace' });
         expect(output.textContent).toContain('Tree edges');
         expect(output.textContent).toContain('Non-tree edges');
-        expect(screen.getByText('solid tree edge · dashed non-tree')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Legend: solid tree edge · dashed non-tree' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Back to graph' })).toBeTruthy();
         // The diamond leaves at least one classified non-tree edge listed.
         expect(screen.getByLabelText('Non-tree edges')).toBeTruthy();

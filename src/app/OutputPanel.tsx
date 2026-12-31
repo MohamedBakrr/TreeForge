@@ -53,13 +53,12 @@ export function OutputPanelToggle({
             aria-expanded={open}
             aria-controls={panelId}
             aria-label={open ? 'Hide output' : 'Output'}
-            title={open ? 'Hide output & trace' : 'Show output & trace'}
-            className="tf-tool-btn relative shrink-0"
+            className="tf-expand tf-tool-btn relative shrink-0"
         >
             {open
                 ? <PanelRightClose aria-hidden="true" size={17} />
                 : <PanelRightOpen aria-hidden="true" size={17} />}
-            <span className="hidden sm:inline">Output</span>
+            <span aria-hidden="true" className="tf-expand-label">Output</span>
             {hasRun && !open && (
                 <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent-lime" />
             )}
@@ -154,8 +153,8 @@ export function OutputPanel({
                                 type="button"
                                 onClick={resize.onReset}
                                 aria-label="Reset output panel width"
-                                title="Reset panel width"
-                                className="tf-icon-btn !h-9 !w-9 max-lg:hidden"
+                                data-tip="Reset panel width" data-tip-pos="bottom"
+                                className="tf-tip tf-icon-btn !h-9 !w-9 max-lg:hidden"
                             >
                                 <RotateCcw aria-hidden="true" size={15} />
                             </button>
@@ -168,8 +167,8 @@ export function OutputPanel({
                                 document.getElementById(`${id}-toggle`)?.focus();
                             }}
                             aria-label="Hide output panel"
-                            title="Hide output"
-                            className="tf-icon-btn !h-9 !w-9"
+                            data-tip="Hide output" data-tip-pos="bottom"
+                            className="tf-tip tf-icon-btn !h-9 !w-9"
                         >
                             <X aria-hidden="true" size={16} />
                         </button>
@@ -332,8 +331,8 @@ export function TracePlaybackControls({
                     onClick={onRestart}
                     disabled={!hasRun || index <= 0}
                     aria-label="Restart playback"
-                    title="Restart"
-                    className="tf-icon-btn"
+                    data-tip="Restart" data-tip-pos="bottom"
+                    className="tf-tip tf-icon-btn"
                 >
                     <RotateCcw aria-hidden="true" size={17} />
                 </button>
@@ -342,8 +341,8 @@ export function TracePlaybackControls({
                     onClick={onPrevious}
                     disabled={!hasRun || index <= 0}
                     aria-label={previousLabel}
-                    title="Previous step"
-                    className="tf-icon-btn"
+                    data-tip="Previous step" data-tip-pos="bottom"
+                    className="tf-tip tf-icon-btn"
                 >
                     <ChevronLeft aria-hidden="true" size={19} />
                 </button>
@@ -352,8 +351,8 @@ export function TracePlaybackControls({
                     onClick={onTogglePlay}
                     disabled={atEnd && !isPlaying}
                     aria-label={isPlaying ? 'Pause playback' : 'Play playback'}
-                    title={isPlaying ? 'Pause' : 'Play'}
-                    className="tf-icon-btn tf-icon-btn-primary"
+                    data-tip={isPlaying ? 'Pause' : 'Play'} data-tip-pos="bottom"
+                    className="tf-tip tf-icon-btn tf-icon-btn-primary"
                 >
                     {isPlaying
                         ? <Pause aria-hidden="true" size={17} />
@@ -364,8 +363,8 @@ export function TracePlaybackControls({
                     onClick={onNext}
                     disabled={atEnd}
                     aria-label={nextLabel}
-                    title="Next step"
-                    className="tf-icon-btn"
+                    data-tip="Next step" data-tip-pos="bottom"
+                    className="tf-tip tf-icon-btn"
                 >
                     <ChevronRight aria-hidden="true" size={19} />
                 </button>

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Crosshair, Hand, Maximize2, MousePointer2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Crosshair, Hand, Info, Maximize2, MousePointer2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { MAX_ZOOM, MIN_ZOOM, Rect, ViewportTransform, dotGrid } from './selectionGeometry';
 import type { CanvasTool } from './canvasViewport';
 
@@ -38,7 +38,7 @@ interface CanvasControlsProps {
 
 /** Floating tool + zoom/fit/center controls, bottom-right of the canvas. */
 export function CanvasControls({ zoom, onZoomStep, onFit, onCenter, tool, onToolChange, showTools = true }: CanvasControlsProps) {
-    const buttonClass = 'inline-flex h-10 w-10 items-center justify-center text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:opacity-40';
+    const buttonClass = 'tf-tip inline-flex h-10 w-10 items-center justify-center text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:opacity-40';
     const pressedClass = 'bg-[rgb(196_255_104/14%)] !text-accent-lime';
     return (
         <div
@@ -49,7 +49,7 @@ export function CanvasControls({ zoom, onZoomStep, onFit, onCenter, tool, onTool
                 <>
                     <button
                         type="button"
-                        title="Select tool (V) — click or drag a marquee"
+                        data-tip="Select tool (V) — click or drag a marquee" data-tip-pos="top"
                         aria-label="Select tool"
                         aria-pressed={tool === 'select'}
                         onClick={() => onToolChange('select')}
@@ -59,7 +59,7 @@ export function CanvasControls({ zoom, onZoomStep, onFit, onCenter, tool, onTool
                     </button>
                     <button
                         type="button"
-                        title="Pan tool (H) — drag to move the canvas, or hold Space"
+                        data-tip="Pan tool (H) — drag to move the canvas, or hold Space" data-tip-pos="top"
                         aria-label="Pan tool"
                         aria-pressed={tool === 'pan'}
                         onClick={() => onToolChange('pan')}
@@ -71,7 +71,7 @@ export function CanvasControls({ zoom, onZoomStep, onFit, onCenter, tool, onTool
             )}
             <button
                 type="button"
-                title="Zoom out"
+                data-tip="Zoom out" data-tip-pos="top"
                 aria-label="Zoom out"
                 disabled={zoom <= MIN_ZOOM + 0.001}
                 onClick={() => onZoomStep(-1)}
@@ -81,7 +81,7 @@ export function CanvasControls({ zoom, onZoomStep, onFit, onCenter, tool, onTool
             </button>
             <button
                 type="button"
-                title="Fit view"
+                data-tip="Fit view" data-tip-pos="top"
                 aria-label="Fit view"
                 onClick={onFit}
                 className={`${buttonClass} border-r border-border-main`}
@@ -90,7 +90,7 @@ export function CanvasControls({ zoom, onZoomStep, onFit, onCenter, tool, onTool
             </button>
             <button
                 type="button"
-                title="Center view"
+                data-tip="Center view" data-tip-pos="top"
                 aria-label="Center view"
                 onClick={onCenter}
                 className={`${buttonClass} border-r border-border-main`}
@@ -99,7 +99,7 @@ export function CanvasControls({ zoom, onZoomStep, onFit, onCenter, tool, onTool
             </button>
             <button
                 type="button"
-                title="Zoom in"
+                data-tip="Zoom in" data-tip-pos="top"
                 aria-label="Zoom in"
                 disabled={zoom >= MAX_ZOOM - 0.001}
                 onClick={() => onZoomStep(1)}
@@ -134,10 +134,10 @@ export function SelectionBar({ count, onClear, children }: SelectionBarProps) {
             {children}
             <button
                 type="button"
-                title="Clear selection (Esc)"
+                data-tip="Clear selection (Esc)" data-tip-pos="top"
                 aria-label="Clear selection"
                 onClick={onClear}
-                className="tf-icon-btn !h-9 !w-9"
+                className="tf-tip tf-icon-btn !h-9 !w-9"
             >
                 <X aria-hidden="true" size={15} />
             </button>
@@ -165,3 +165,26 @@ export function MarqueeRect({ rect }: { rect: Rect }) {
     );
 }
 
+
+/**
+ * Canvas legend as a small info button: the explanation stays hidden
+ * until hover / keyboard focus, and a tap toggles it on touch devices
+ * (where there is no hover), so the meaning is never lost.
+ */
+export function CanvasLegend({ text }: { text: string }) {
+    const [shown, setShown] = useState(false);
+    return (
+        <button
+            type="button"
+            aria-label={`Legend: ${text}`}
+            aria-expanded={shown}
+            data-tip={text}
+            data-tip-pos="top-left"
+            onClick={() => setShown((value) => !value)}
+            onBlur={() => setShown(false)}
+            className={`tf-legend-btn tf-tip ${shown ? 'tf-tip-show' : ''}`}
+        >
+            <Info aria-hidden="true" size={15} />
+        </button>
+    );
+}

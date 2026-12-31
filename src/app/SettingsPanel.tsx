@@ -36,8 +36,9 @@ export function SettingsPanelToggle({
             aria-expanded={open}
             aria-controls={panelId}
             aria-label={open ? 'Hide settings' : 'Settings'}
-            title={open ? 'Hide settings' : 'Settings'}
-            className="tf-icon-btn shrink-0"
+            data-tip={open ? 'Hide settings' : 'Settings'}
+            data-tip-pos="bottom-left"
+            className="tf-tip tf-icon-btn shrink-0"
         >
             {open
                 ? <PanelLeftClose aria-hidden="true" size={18} />
@@ -120,8 +121,8 @@ export function SettingsPanel({ id, open, onClose, label, className = '', resize
                             type="button"
                             onClick={resize.onReset}
                             aria-label="Reset settings panel width"
-                            title="Reset panel width"
-                            className="tf-icon-btn !h-9 !w-9 max-lg:hidden"
+                            data-tip="Reset panel width" data-tip-pos="bottom"
+                            className="tf-tip tf-icon-btn !h-9 !w-9 max-lg:hidden"
                         >
                             <RotateCcw aria-hidden="true" size={15} />
                         </button>
@@ -134,8 +135,8 @@ export function SettingsPanel({ id, open, onClose, label, className = '', resize
                             document.getElementById(`${id}-toggle`)?.focus();
                         }}
                         aria-label="Hide settings panel"
-                        title="Hide settings"
-                        className="tf-icon-btn !h-9 !w-9"
+                        data-tip="Hide settings" data-tip-pos="bottom"
+                        className="tf-tip tf-icon-btn !h-9 !w-9"
                     >
                         <X aria-hidden="true" size={16} />
                     </button>

@@ -321,9 +321,9 @@ export function CustomTreeWorkspacePage() {
                     <span className="hidden shrink-0 border-l border-border-main pl-3 font-mono text-xs uppercase text-text-muted sm:inline">general</span>
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-3 sm:gap-5">
-                    <Link to="/learn" aria-label="Learn" title="Learn" className="tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/bst" aria-label="Tree workspace" title="Tree workspace" className="tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/graphs" aria-label="Graph workspace" title="Graph workspace" className="tf-icon-btn hidden md:inline-flex"><Network aria-hidden="true" size={17} /></Link>
+                    <Link to="/learn" aria-label="Learn" data-tip="Learn" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
+                    <Link to="/workspace/bst" aria-label="Tree workspace" data-tip="Tree workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
+                    <Link to="/workspace/graphs" aria-label="Graph workspace" data-tip="Graph workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><Network aria-hidden="true" size={17} /></Link>
                     <RepositoryLink />
                 </nav>
             </header>
@@ -498,21 +498,19 @@ export function CustomTreeWorkspacePage() {
 
                 <section aria-label="Custom tree visualization" className="tf-stage">
                     <div className="tf-float tf-float-toolbar max-w-[calc(100%-10rem)]">
-                        <div className="flex min-w-0 items-center gap-3">
-                            <SettingsPanelToggle
+                        <SettingsPanelToggle
                                 open={settingsOpen}
                                 onToggle={toggleSettings}
                                 panelId={PANEL_ID}
                             />
-                            <h2 className="truncate text-sm font-medium">My tree</h2>
-                        </div>
-                        <span className="hidden min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
+                            <span className="tf-toolbar-words"><h2 className="truncate text-sm font-medium">My tree</h2></span>
+                        <span className="tf-toolbar-words"><span className="min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted">
                             {run
                                 ? run.kind === 'search'
                                     ? 'SEARCH / LEVEL ORDER'
                                     : `${run.order} traversal`
                                 : 'unlimited children'}
-                        </span>
+                        </span></span>
                     </div>
 
                     <div className="tf-float right-3 top-3 p-1.5">
@@ -540,9 +538,11 @@ export function CustomTreeWorkspacePage() {
                                 <button
                                     type="button"
                                     onClick={() => setSettingsOpen(true)}
-                                    className="tf-float tf-tool-btn absolute left-3 top-20 z-20 max-w-[calc(100%-1.5rem)] truncate text-xs"
+                                    aria-label={`Open settings for node ${selectedNode.value}`}
+                                    className="tf-expand tf-float tf-tool-btn absolute left-3 top-20 z-20 max-w-[calc(100%-1.5rem)] text-xs"
                                 >
-                                    Node {selectedNode.value}
+                                    <Info aria-hidden="true" size={15} />
+                                    <span aria-hidden="true" className="tf-expand-label">Node {selectedNode.value}</span>
                                 </button>
                             )}
                         </div>

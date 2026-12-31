@@ -641,10 +641,10 @@ export function GraphEditorCanvas({
                 {onDeleteSelected && (
                     <button
                         type="button"
-                        title="Delete selected nodes"
+                        data-tip="Delete selected nodes" data-tip-pos="top"
                         aria-label="Delete selected nodes"
                         onClick={onDeleteSelected}
-                        className="tf-icon-btn !h-9 !w-9 hover:!text-error"
+                        className="tf-tip tf-icon-btn !h-9 !w-9 hover:!text-error"
                     >
                         <Trash2 aria-hidden="true" size={15} />
                     </button>
