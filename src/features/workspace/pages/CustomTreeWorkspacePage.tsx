@@ -4,15 +4,11 @@ import {
     ArrowRight,
     BookOpen,
     Check,
-    ChevronLeft,
-    ChevronRight,
     Crown,
     Eraser,
-    Gauge,
     Info,
     ListTree,
     Network,
-    Pause,
     Play,
     Plus,
     RotateCcw,
@@ -25,6 +21,7 @@ import { Link } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
 import { RepositoryLink } from '../../../app/RepositoryLink';
 import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
+import { OutputPanel, OutputPanelToggle, OutputSection, TraceList, TracePlaybackControls, workspaceGridClass } from '../../../app/OutputPanel';
 import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
 import {
     CUSTOM_TRAVERSAL_LABELS,
@@ -68,15 +65,31 @@ const PANEL_ID = 'custom-tree-settings';
 
 /**
  * "Build your own" general-tree workspace: no ordering rule, unlimited
- * children, text or number values. Settings live in the collapsible side
- * panel; playback and results stay under the canvas so they remain visible
- * while the panel is hidden.
+ * children, text or number values. Settings live in the collapsible left
+ * panel; playback, output, and the step trace live in the right output
+ * sidebar so they never cover the canvas.
  */
 export function CustomTreeWorkspacePage() {
     const [initial] = useState(() => readCustomTree());
     const [tree, setTree] = useState<CustomTreeModel>(initial.tree);
     const [persistenceError, setPersistenceError] = useState<string | null>(initial.error);
     const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
+    const [outputOpen, setOutputOpen] = useState(false);
+
+    // The output sidebar auto-opens on every run; on mobile it is a drawer,
+    // so it replaces the settings drawer instead of stacking over it.
+    const openOutput = () => {
+        setOutputOpen(true);
+        if (isMobileViewport()) setSettingsOpen(false);
+    };
+    const toggleOutput = () => {
+        if (outputOpen) setOutputOpen(false);
+        else openOutput();
+    };
+    const toggleSettings = () => {
+        if (!settingsOpen && isMobileViewport()) setOutputOpen(false);
+        setSettingsOpen((open) => !open);
+    };
     const [selectedNodeId, setSelectedNodeId] = useState<CustomTreeNodeId | null>(initial.tree.rootId);
     const [newValue, setNewValue] = useState('');
     const [addError, setAddError] = useState('');
@@ -196,7 +209,7 @@ export function CustomTreeWorkspacePage() {
         setStepIndex(nextRun.steps.length > 0 ? 0 : -1);
         setIsPlaying(nextRun.steps.length > 1);
         setNotice(null);
-        if (isMobileViewport()) setSettingsOpen(false);
+        openOutput();
     };
 
     const handleSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -265,9 +278,7 @@ export function CustomTreeWorkspacePage() {
             </header>
 
             <main
-                className={`tf-workspace-grid ${settingsOpen
-                    ? 'lg:grid-cols-[300px_minmax(0,1fr)]'
-                    : 'lg:grid-cols-[minmax(0,1fr)]'}`}
+                className={`tf-workspace-grid ${workspaceGridClass(settingsOpen, outputOpen)}`}
             >
                 <SettingsPanel
                     id={PANEL_ID}
@@ -431,22 +442,31 @@ export function CustomTreeWorkspacePage() {
                 </SettingsPanel>
 
                 <section aria-label="Custom tree visualization" className="tf-stage">
-                    <div className="tf-float tf-float-toolbar">
+                    <div className="tf-float tf-float-toolbar max-w-[calc(100%-10rem)]">
                         <div className="flex min-w-0 items-center gap-3">
                             <SettingsPanelToggle
                                 open={settingsOpen}
-                                onToggle={() => setSettingsOpen((open) => !open)}
+                                onToggle={toggleSettings}
                                 panelId={PANEL_ID}
                             />
                             <h2 className="text-sm font-medium">My tree</h2>
                         </div>
-                        <span className="hidden border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
+                        <span className="hidden min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
                             {run
                                 ? run.kind === 'search'
                                     ? 'SEARCH / LEVEL ORDER'
                                     : `${run.order} traversal`
                                 : 'unlimited children'}
                         </span>
+                    </div>
+
+                    <div className="tf-float right-3 top-3 p-1.5">
+                        <OutputPanelToggle
+                            open={outputOpen}
+                            onToggle={toggleOutput}
+                            panelId="custom-tree-output"
+                            hasRun={run !== null}
+                        />
                     </div>
 
                     <div className="absolute inset-0">
@@ -470,56 +490,60 @@ export function CustomTreeWorkspacePage() {
                         </div>
                     </div>
 
-                    <section aria-labelledby="custom-playback-title" className="tf-float tf-dock">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 id="custom-playback-title" className="text-sm font-medium">
-                                {run?.kind === 'search' ? 'Search playback' : 'Traversal playback'}
-                            </h2>
-                            <span className="font-mono text-xs text-text-muted">
-                                {run ? `${stepIndex + 1} / ${steps.length}` : 'No run'}
-                            </span>
-                        </div>
-                        {!run && <p className="mt-1 text-[13px] text-text-muted">Run a search or traversal.</p>}
-                        {run && (
-                            <div className="mt-3">
-                                <p role="status" aria-live="polite" className="mb-2 truncate text-[13px] leading-5 text-text-secondary">
-                                    {currentStep?.message ?? ''}
-                                </p>
-                                <div className="mb-3 flex flex-wrap items-center gap-2">
-                                    <button type="button" onClick={() => moveStep(-1)} disabled={stepIndex <= 0} aria-label="Previous step" title="Previous step" className="tf-icon-btn">
-                                        <ChevronLeft aria-hidden="true" size={19} />
-                                    </button>
-                                    {stepIndex < steps.length - 1 && (
-                                        <button type="button" onClick={() => setIsPlaying((playing) => !playing)} aria-label={isPlaying ? 'Pause playback' : 'Play playback'} title={isPlaying ? 'Pause' : 'Play'} className="tf-icon-btn tf-icon-btn-primary">
-                                            {isPlaying ? <Pause aria-hidden="true" size={17} /> : <Play aria-hidden="true" size={17} />}
-                                        </button>
-                                    )}
-                                    <button type="button" onClick={() => moveStep(1)} disabled={stepIndex >= steps.length - 1} aria-label="Next step" title="Next step" className="tf-icon-btn">
-                                        <ChevronRight aria-hidden="true" size={19} />
-                                    </button>
-                                    <label className="flex items-center gap-1 text-text-muted" title="Playback speed">
-                                        <Gauge aria-hidden="true" size={15} />
-                                        <select aria-label="Playback speed" value={speedMs} onChange={(event) => setSpeedMs(Number(event.target.value))} className="tf-select !min-h-9 !w-auto !px-2 !py-1 text-xs">
-                                            <option value={1200}>0.5×</option>
-                                            <option value={650}>1×</option>
-                                            <option value={300}>2×</option>
-                                        </select>
-                                    </label>
+                </section>
+
+                <OutputPanel
+                    id="custom-tree-output"
+                    open={outputOpen}
+                    onClose={() => setOutputOpen(false)}
+                    label="Custom tree output and trace"
+                    meta={run ? `${stepIndex + 1} / ${steps.length}` : 'No run'}
+                >
+                    <TracePlaybackControls
+                        index={stepIndex}
+                        length={steps.length}
+                        isPlaying={isPlaying}
+                        message={currentStep?.message}
+                        status={run?.kind}
+                        speedMs={speedMs}
+                        onRestart={() => {
+                            setIsPlaying(false);
+                            setStepIndex(0);
+                        }}
+                        onPrevious={() => moveStep(-1)}
+                        onNext={() => moveStep(1)}
+                        onTogglePlay={() => setIsPlaying((playing) => !playing)}
+                        onSpeedChange={setSpeedMs}
+                        previousLabel="Previous step"
+                        nextLabel="Next step"
+                    />
+                    <OutputSection
+                        title="Output"
+                        className="tf-scroll max-h-[42%] shrink-0 overflow-y-auto border-b border-white/10 py-3 pr-1"
+                    >
+                        {!run ? (
+                            <p className="text-[13px] text-text-muted">
+                                Run a search or traversal and its output lands here.
+                            </p>
+                        ) : (
+                            <>
+                                <p className="tf-eyebrow">VISITED SO FAR</p>
+                                <div className="mt-2">
+                                    <ol aria-label="Visited so far" className="flex flex-wrap items-center gap-2">
+                                        {steps.slice(0, stepIndex + 1).map((step, index) => (
+                                            <li key={`${step.nodeId}-${index}`} className="flex items-center gap-2">
+                                                <span className={`tf-chip ${index === stepIndex ? 'tf-chip-active' : ''}`}>
+                                                    {step.value}
+                                                </span>
+                                                {index < stepIndex && (
+                                                    <ArrowRight aria-hidden="true" size={13} className="text-text-muted" />
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ol>
                                 </div>
-                                <ol aria-label="Visited so far" className="flex flex-wrap items-center gap-2">
-                                    {steps.slice(0, stepIndex + 1).map((step, index) => (
-                                        <li key={`${step.nodeId}-${index}`} className="flex items-center gap-2">
-                                            <span className={`tf-chip ${index === stepIndex ? 'tf-chip-active' : ''}`}>
-                                                {step.value}
-                                            </span>
-                                            {index < stepIndex && (
-                                                <ArrowRight aria-hidden="true" size={13} className="text-text-muted" />
-                                            )}
-                                        </li>
-                                    ))}
-                                </ol>
                                 {runFinished && run.kind === 'traversal' && (
-                                    <div className="mt-4 border-t border-border-main pt-4" role="status">
+                                    <div className="mt-3" role="status">
                                         <p className="tf-eyebrow">TRAVERSAL RESULT</p>
                                         <p className="mt-2 wrap-break-word font-mono text-sm leading-6 text-accent-lime" aria-label="Traversal result">
                                             [{run.values.join(', ')}]
@@ -527,7 +551,7 @@ export function CustomTreeWorkspacePage() {
                                     </div>
                                 )}
                                 {runFinished && run.kind === 'search' && (
-                                    <div className="mt-4 border-t border-border-main pt-4" role="status">
+                                    <div className="mt-3" role="status">
                                         <p className="tf-eyebrow">SEARCH RESULT</p>
                                         <p className={`mt-2 text-base font-semibold ${run.found ? 'text-accent-lime' : 'text-error'}`}>
                                             {run.found ? `Found ${run.target}` : `${run.target} is not in this tree`}
@@ -538,10 +562,23 @@ export function CustomTreeWorkspacePage() {
                                         </p>
                                     </div>
                                 )}
-                            </div>
+                                {!runFinished && (
+                                    <p className="mt-3 text-[13px] text-text-muted">
+                                        Result at the final step.
+                                    </p>
+                                )}
+                            </>
                         )}
-                    </section>
-                </section>
+                    </OutputSection>
+                    <OutputSection title="Trace" className="flex min-h-0 flex-1 flex-col pt-3">
+                        <TraceList
+                            items={steps.map((step) => ({ type: step.value, message: step.message }))}
+                            currentIndex={stepIndex}
+                            label="Trace"
+                            emptyText="No run yet."
+                        />
+                    </OutputSection>
+                </OutputPanel>
             </main>
         </div>
     );

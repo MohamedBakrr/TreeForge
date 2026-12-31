@@ -1,8 +1,9 @@
 import { ArrowLeft, BookOpen, Copy, Eraser, Flag, ListTree, MousePointer2, Network, Play, Plus, RotateCcw, Shapes, Spline, Trash2, TreeDeciduous, Waypoints } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { RepositoryLink } from '../../../app/RepositoryLink';
 import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
+import { OutputPanel, OutputPanelToggle, OutputSection, TraceList, workspaceGridClass } from '../../../app/OutputPanel';
 import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
 import {
     GRAPH_TO_TREE_LABELS,
@@ -110,6 +111,23 @@ export function GraphWorkspacePage() {
     const [connectFromId, setConnectFromId] = useState<GraphNodeId | null>(null);
     const [editorNotice, setEditorNotice] = useState<string | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
+    const [outputOpen, setOutputOpen] = useState(false);
+    const [outputTab, setOutputTab] = useState<'trace' | 'discovery'>('trace');
+
+    // The output sidebar auto-opens on every successful run; on mobile it
+    // is a drawer, so it replaces the settings drawer instead of stacking.
+    const openOutput = () => {
+        setOutputOpen(true);
+        if (isMobileViewport()) setSettingsOpen(false);
+    };
+    const toggleOutput = () => {
+        if (outputOpen) setOutputOpen(false);
+        else openOutput();
+    };
+    const toggleSettings = () => {
+        if (!settingsOpen && isMobileViewport()) setOutputOpen(false);
+        setSettingsOpen((open) => !open);
+    };
     const [convertMethod, setConvertMethod] = useState<GraphToTreeMethod>('bfs');
     const [showNonTreeEdges, setShowNonTreeEdges] = useState(true);
     // Snapshot of the model/start the conversion was computed from: editing
@@ -154,6 +172,31 @@ export function GraphWorkspacePage() {
     const playback = usePlayback(events, { autoPlay: true });
     const playbackState = playback.state;
     const done = playbackState.phase === 'done';
+
+    const effectiveOutputTab = searchMode ? outputTab : 'trace';
+    const visitedSoFar = useMemo(() => {
+        const order: GraphNodeId[] = [];
+        for (const event of events.slice(0, playback.index + 1)) {
+            if (event.type === 'node-discovered' && !order.includes(event.nodeId)) {
+                order.push(event.nodeId);
+            }
+        }
+        return order;
+    }, [events, playback.index]);
+
+    const handleOutputTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (!searchMode) return;
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft'
+            && event.key !== 'Home' && event.key !== 'End') return;
+        event.preventDefault();
+        const next = event.key === 'Home'
+            ? 'trace'
+            : event.key === 'End'
+                ? 'discovery'
+                : effectiveOutputTab === 'trace' ? 'discovery' : 'trace';
+        setOutputTab(next);
+        document.getElementById(`graph-output-tab-${next}`)?.focus();
+    };
 
     const searchRun = run && !isGameRun(run) ? run : null;
     const gameRun = run && isGameRun(run) ? run : null;
@@ -276,7 +319,6 @@ export function GraphWorkspacePage() {
 
     const handleRun = () => {
         setConversion(null);
-        if (isMobileViewport()) setSettingsOpen(false);
         setError(null);
 
         if (!isSearchAlgorithm(algorithm)) {
@@ -285,6 +327,7 @@ export function GraphWorkspacePage() {
                 return;
             }
             setRun(algorithm === 'minimax' ? runMinimax(gameTree) : runAlphaBeta(gameTree));
+            openOutput();
             return;
         }
 
@@ -304,6 +347,7 @@ export function GraphWorkspacePage() {
         }
         if (!runStartId) return;
 
+        openOutput();
         switch (algorithm) {
             case 'dfs':
                 setRun(runDfs(model, runStartId, runGoalId));
@@ -352,9 +396,7 @@ export function GraphWorkspacePage() {
             <main className="flex min-h-0 flex-1 flex-col">
 
                 <div
-                    className={`tf-workspace-grid ${settingsOpen
-                        ? 'lg:grid-cols-[300px_minmax(0,1fr)]'
-                        : 'lg:grid-cols-[minmax(0,1fr)]'}`}
+                    className={`tf-workspace-grid ${workspaceGridClass(settingsOpen, outputOpen)}`}
                 >
                     <SettingsPanel
                         id="graph-workspace-settings"
@@ -565,15 +607,23 @@ export function GraphWorkspacePage() {
                     </SettingsPanel>
 
                     <div className="tf-stage">
-                        <div className="tf-float tf-float-toolbar">
+                        <div className="tf-float tf-float-toolbar max-w-[calc(100%-10rem)]">
                             <SettingsPanelToggle
                                 open={settingsOpen}
-                                onToggle={() => setSettingsOpen((open) => !open)}
+                                onToggle={toggleSettings}
                                 panelId="graph-workspace-settings"
                             />
-                            <span className="hidden border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
+                            <span className="hidden min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
                                 {customMode ? 'Your graph' : exampleTitle}
                             </span>
+                        </div>
+                        <div className="tf-float right-3 top-3 p-1.5">
+                            <OutputPanelToggle
+                                open={outputOpen}
+                                onToggle={toggleOutput}
+                                panelId="graph-workspace-output"
+                                hasRun={run !== null}
+                            />
                         </div>
                         {customMode && !activeConversion && (
                             <div className="tf-float tf-vtoolbar" role="group" aria-label="Canvas editor tools">
@@ -731,17 +781,6 @@ export function GraphWorkspacePage() {
                                                 : 'filled start · dashed goal · thick path'}
                                         </figcaption>
                                     </figure>
-                                    <figure className="relative hidden w-[300px] shrink-0 border-l border-white/10 bg-[#0b0f0c]/80 backdrop-blur-md md:block xl:w-[340px]">
-                                        <p className="tf-eyebrow absolute left-3 top-3 z-10">DISCOVERY TREE</p>
-                                        <OccurrenceTreeCanvas
-                                            tree={playback.timeline.treeAt(playback.index)}
-                                            labels={labelMap}
-                                            state={playbackState}
-                                        />
-                                        <figcaption className="tf-legend">
-                                            one node per discovery
-                                        </figcaption>
-                                    </figure>
                                 </div>
                             )}
                             {!searchMode && gameTree && (
@@ -760,65 +799,133 @@ export function GraphWorkspacePage() {
                             )}
                         </section>
 
-                        <div className="tf-float tf-dock">
-                            <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
-                                <section aria-labelledby="playback-title" className="min-w-56 flex-1">
-                                    <p id="playback-title" className="sr-only">PLAYBACK</p>
-                                    <PlaybackControls playback={playback} />
-                                    {searchMode && playbackState.frontier.length > 0 && (
-                                        <ul aria-label="Frontier" className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                            <li className="tf-eyebrow">Frontier</li>
-                                            {playbackState.frontier.map((nodeId, position) => (
-                                                <li key={`${nodeId}-${position}`} className="tf-chip !px-2 !py-0">{labelMap.get(nodeId) ?? nodeId}</li>
-                                            ))}
-                                        </ul>
-                                    )}
-                                </section>
-                                <section aria-labelledby="result-title" className="min-w-52 flex-1">
-                                    <p id="result-title" className="sr-only">RESULT</p>
-                                    {!run && <p className="pt-2 text-[13px] text-text-muted">No run yet.</p>}
-                                    {searchRun && <SearchResultSummary run={searchRun} labels={labelMap} done={done} />}
-                                    {gameRun && <GameResultSummary run={gameRun} tree={gameTree} done={done} />}
-                                </section>
-                            </div>
-                            <details className="tf-trace mt-1 border-t border-white/10 pt-1">
-                                <summary>
-                                    <ListTree aria-hidden="true" size={14} />
-                                    <span id="trace-title">Event trace</span>
-                                    <span className="ml-auto font-mono normal-case tracking-normal">{events.length} events</span>
-                                </summary>
-                                {events.length === 0 ? (
-                                    <p className="py-2 text-[13px] text-text-muted">No run yet.</p>
-                                ) : (
-                                    <ol className="max-h-36 divide-y divide-white/5 overflow-y-auto">
-                                        {events.map((event, position) => {
-                                            const isCurrent = position === playback.index;
-                                            return (
-                                                <li
-                                                    key={position}
-                                                    aria-current={isCurrent ? 'step' : undefined}
-                                                    className={`flex gap-3 px-1 py-1.5 text-xs ${isCurrent ? 'bg-[#1d201e] text-text-primary' : 'text-text-muted'}`}
-                                                >
-                                                    <span className="font-mono">{String(position + 1).padStart(2, '0')}</span>
-                                                    <span className={`shrink-0 font-mono ${isCurrent ? 'text-accent-lime' : ''}`}>{event.type}</span>
-                                                    <span className="min-w-0 flex-1 leading-5">{event.message}</span>
-                                                </li>
-                                            );
-                                        })}
-                                    </ol>
-                                )}
-                            </details>
-                        </div>
-
                             </>
                         )}
-
-                        <p className="tf-float tf-float-chip hidden !p-1 xl:block">
-                            <Link to="/learn" aria-label="Algorithm chapters" title="Algorithm chapters" className="tf-icon-btn !h-9 !w-9 text-accent-lime">
-                                <BookOpen aria-hidden="true" size={16} />
-                            </Link>
-                        </p>
                     </div>
+
+                    <OutputPanel
+                        id="graph-workspace-output"
+                        open={outputOpen}
+                        onClose={() => setOutputOpen(false)}
+                        label="Graph output and trace"
+                        meta={run ? `${playback.index + 1} / ${events.length}` : 'No run'}
+                    >
+                        <div className="shrink-0 border-b border-white/10 pb-3">
+                            <PlaybackControls playback={playback} />
+                            {searchMode && run && (
+                                <ul aria-label="Frontier" className="mt-2 flex flex-wrap items-center gap-1.5">
+                                    <li className="tf-eyebrow">Frontier</li>
+                                    {playbackState.frontier.length === 0 ? (
+                                        <li className="text-xs text-text-muted">empty</li>
+                                    ) : playbackState.frontier.map((nodeId, position) => (
+                                        <li key={`${nodeId}-${position}`} className="tf-chip !px-2 !py-0">
+                                            {labelMap.get(nodeId) ?? nodeId}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                        <OutputSection
+                            title="Output"
+                            className="tf-scroll max-h-[38%] shrink-0 overflow-y-auto border-b border-white/10 py-3 pr-1"
+                        >
+                            {!run && (
+                                <p className="text-[13px] text-text-muted">
+                                    No run yet. Run an algorithm and its output lands here.
+                                </p>
+                            )}
+                            {searchRun && visitedSoFar.length > 0 && (
+                                <>
+                                    <p className="tf-eyebrow">VISITED SO FAR</p>
+                                    <ol aria-label="Visited so far" className="mt-2 flex flex-wrap items-center gap-1.5">
+                                        {visitedSoFar.map((nodeId, position) => (
+                                            <li key={`${nodeId}-${position}`} className="tf-chip">
+                                                <span className="text-text-muted">{position + 1}</span>
+                                                {labelMap.get(nodeId) ?? nodeId}
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </>
+                            )}
+                            {searchRun && <SearchResultSummary run={searchRun} labels={labelMap} done={done} />}
+                            {gameRun && <GameResultSummary run={gameRun} tree={gameTree} done={done} />}
+                        </OutputSection>
+                        {searchMode ? (
+                            <>
+                                <div
+                                    role="tablist"
+                                    aria-label="Trace and discovery tree"
+                                    onKeyDown={handleOutputTabKeyDown}
+                                    className="mt-3 flex shrink-0 gap-1 border-b border-white/10"
+                                >
+                                    {([
+                                        ['trace', `Trace · ${events.length}`],
+                                        ['discovery', 'Discovery'],
+                                    ] as const).map(([tab, label]) => (
+                                        <button
+                                            key={tab}
+                                            id={`graph-output-tab-${tab}`}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={effectiveOutputTab === tab}
+                                            aria-controls={`graph-output-panel-${tab}`}
+                                            tabIndex={effectiveOutputTab === tab ? 0 : -1}
+                                            onClick={() => setOutputTab(tab)}
+                                            className={`-mb-px border-b-2 px-2.5 py-2 text-[13px] font-medium transition-colors ${effectiveOutputTab === tab
+                                                ? 'border-accent-lime text-text-primary'
+                                                : 'border-transparent text-text-muted hover:text-text-primary'
+                                                }`}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                                {effectiveOutputTab === 'trace' ? (
+                                    <div
+                                        id="graph-output-panel-trace"
+                                        role="tabpanel"
+                                        aria-labelledby="graph-output-tab-trace"
+                                        className="flex min-h-0 flex-1 flex-col pt-2"
+                                    >
+                                        <TraceList
+                                            items={events}
+                                            currentIndex={playback.index}
+                                            label="Event trace"
+                                            emptyText="No run yet."
+                                        />
+                                    </div>
+                                ) : (
+                                    <figure
+                                        id="graph-output-panel-discovery"
+                                        role="tabpanel"
+                                        aria-labelledby="graph-output-tab-discovery"
+                                        className="flex min-h-0 flex-1 flex-col pt-3"
+                                    >
+                                        <p className="tf-eyebrow">DISCOVERY TREE</p>
+                                        <div className="tf-scroll min-h-64 flex-1 overflow-y-auto">
+                                            <OccurrenceTreeCanvas
+                                                tree={playback.timeline.treeAt(playback.index)}
+                                                labels={labelMap}
+                                                state={playbackState}
+                                            />
+                                        </div>
+                                        <figcaption className="shrink-0 pt-2 font-mono text-[11px] text-text-muted">
+                                            one node per discovery
+                                        </figcaption>
+                                    </figure>
+                                )}
+                            </>
+                        ) : (
+                            <OutputSection title="Trace" className="flex min-h-0 flex-1 flex-col pt-3">
+                                <TraceList
+                                    items={events}
+                                    currentIndex={playback.index}
+                                    label="Event trace"
+                                    emptyText="No run yet."
+                                />
+                            </OutputSection>
+                        )}
+                    </OutputPanel>
                 </div>
             </main>
         </div>

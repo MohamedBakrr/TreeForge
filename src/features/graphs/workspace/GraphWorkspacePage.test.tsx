@@ -69,9 +69,21 @@ describe('GraphWorkspacePage', () => {
         expect((screen.getByLabelText('Goal') as HTMLSelectElement).value).toBe('E');
         expect(nodeStatus(container, 'A')).toBe('idle');
 
-        expect(screen.getAllByText('No run yet.').length).toBeGreaterThan(0);
+        // The output sidebar starts closed; no bottom dock covers the canvas.
+        const outputToggle = screen.getByRole('button', { name: 'Output' });
+        expect(outputToggle.getAttribute('aria-expanded')).toBe('false');
+        expect(screen.queryByRole('complementary', { name: 'Graph output and trace' })).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Playback speed' })).toBeNull();
+
+        fireEvent.click(outputToggle);
+        expect(screen.getByRole('complementary', { name: 'Graph output and trace' })).toBeTruthy();
+        expect(screen.getAllByText(/No run yet/).length).toBeGreaterThan(0);
+        expect(screen.getByRole('tab', { name: /Trace/ }).getAttribute('aria-selected')).toBe('true');
+
+        // The discovery tree lives in the sidebar now, behind its tab.
+        fireEvent.click(screen.getByRole('tab', { name: 'Discovery' }));
+        expect(screen.getByText('DISCOVERY TREE')).toBeTruthy();
         expect(screen.getByText(/one node per discovery/)).toBeTruthy();
-        expect(screen.getByText('Event trace')).toBeTruthy();
     });
 
     it('auto-plays a BFS run and paints the start vertex through its lifecycle', () => {
@@ -79,6 +91,10 @@ describe('GraphWorkspacePage', () => {
         pickAlgorithm('BFS');
         click('Run algorithm');
 
+        // The run auto-opens the right output sidebar.
+        expect(screen.getByRole('button', { name: 'Hide output' }).getAttribute('aria-expanded'))
+            .toBe('true');
+        expect(screen.getByRole('complementary', { name: 'Graph output and trace' })).toBeTruthy();
         // autoPlay: loading the run starts rolling without pressing Play.
         expect(screen.getByRole('button', { name: 'Pause traversal' })).toBeTruthy();
         expect(screen.getByText(/ready · 0 \/ \d+/)).toBeTruthy();
@@ -94,7 +110,12 @@ describe('GraphWorkspacePage', () => {
         stepOnce(); // 3: frontier-popped A
         expect(nodeStatus(container, 'A')).toBe('current');
 
-        // The occurrence tree grew from the discovery events.
+        // Frontier and visited order read out in the sidebar.
+        expect(screen.getByRole('list', { name: 'Frontier' })).toBeTruthy();
+        expect(screen.getByRole('list', { name: 'Visited so far' })).toBeTruthy();
+
+        // The occurrence tree grew from the discovery events (Discovery tab).
+        fireEvent.click(screen.getByRole('tab', { name: 'Discovery' }));
         expect(
             container.querySelector('svg[aria-label="Search tree derived from discovery events"]'),
         ).toBeTruthy();
@@ -112,7 +133,10 @@ describe('GraphWorkspacePage', () => {
 
         click('Run algorithm');
         expect(screen.getByRole('alert').textContent).toContain('Select a goal node to run UCS.');
-        expect(screen.getByText('Event trace')).toBeTruthy();
+        // A failed run does not auto-open the output sidebar over the error.
+        expect(screen.getByRole('button', { name: 'Output' }).getAttribute('aria-expanded'))
+            .toBe('false');
+        expect(screen.queryByRole('tab', { name: /Trace/ })).toBeNull();
     });
 
     it('switches family with the algorithm and hides search-only inputs', () => {
@@ -227,16 +251,19 @@ describe('GraphWorkspacePage', () => {
         expect(screen.getByText(/nodes · .* edges · saved/)).toBeTruthy();
     });
 
-    it('hides settings into the side panel while playback stays below the canvas', () => {
+    it('hides settings while playback stays in the right output sidebar', () => {
         renderWorkspace();
         const toggle = screen.getByRole('button', { name: 'Hide settings' });
         expect(toggle.getAttribute('aria-expanded')).toBe('true');
 
         fireEvent.click(toggle);
         expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded')).toBe('false');
-        // Run setup leaves the accessibility tree; playback/result remain.
+        // Run setup leaves the accessibility tree.
         expect(screen.queryByRole('button', { name: 'Run algorithm' })).toBeNull();
-        expect(screen.getByText('Event trace')).toBeTruthy();
+
+        // Playback/trace open from the canvas toggle, independent of settings.
+        fireEvent.click(screen.getByRole('button', { name: 'Output' }));
+        expect(screen.getByRole('tab', { name: /Trace/ })).toBeTruthy();
         expect(screen.getByLabelText('Playback speed')).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: 'Settings' }));

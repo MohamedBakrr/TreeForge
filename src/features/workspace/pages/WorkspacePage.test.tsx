@@ -39,10 +39,42 @@ describe('WorkspacePage settings panel', () => {
 
         expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded')).toBe('false');
         expect(screen.queryByRole('button', { name: 'Insert node' })).toBeNull();
-        // Trace/playback stays under the canvas while settings are hidden.
-        expect(screen.getByText('Trace')).toBeTruthy();
+        // The output sidebar starts closed; its toggle stays on the canvas.
+        const outputToggle = screen.getByRole('button', { name: 'Output' });
+        expect(outputToggle.getAttribute('aria-expanded')).toBe('false');
+        expect(screen.queryByRole('complementary', { name: 'Tree output and trace' })).toBeNull();
+
+        fireEvent.click(outputToggle);
+        expect(screen.getByRole('complementary', { name: 'Tree output and trace' })).toBeTruthy();
+        expect(screen.getAllByText(/No run yet/).length).toBeGreaterThan(0);
 
         fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
         expect(screen.getByRole('button', { name: 'Insert node' })).toBeTruthy();
+    });
+
+    it('auto-opens the output sidebar with the trace when a node is inserted', () => {
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        renderWorkspace();
+
+        fireEvent.change(screen.getByLabelText('Node value'), { target: { value: '42' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Insert node' }));
+
+        // Inserting runs a trace, so the right sidebar opens by itself.
+        expect(screen.getByRole('button', { name: 'Hide output' }).getAttribute('aria-expanded'))
+            .toBe('true');
+        expect(screen.getByRole('complementary', { name: 'Tree output and trace' })).toBeTruthy();
+        expect(screen.getByRole('list', { name: 'Trace' })).toBeTruthy();
+        expect(screen.getByLabelText('Playback speed')).toBeTruthy();
+        // The current step is marked and scrolled into view.
+        expect(document.querySelector('li[aria-current="step"]')).toBeTruthy();
+        expect(scrollIntoView).toHaveBeenCalledWith(
+            expect.objectContaining({ block: 'nearest' }),
+        );
+
+        // Hiding it returns the full width to the canvas.
+        fireEvent.click(screen.getByRole('button', { name: 'Hide output' }));
+        expect(screen.queryByRole('complementary', { name: 'Tree output and trace' })).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Playback speed' })).toBeNull();
     });
 });
