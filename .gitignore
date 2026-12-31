@@ -2,6 +2,7 @@
 node_modules/
 
 # Build output
+public/og.png
 dist/
 dist-ssr/
 coverage/

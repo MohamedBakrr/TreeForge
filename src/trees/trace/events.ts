@@ -18,7 +18,7 @@ export interface TraceEvent {
     value?: number;
     comparedValue?: number;
     message: string;
-    stateSnapshot?: any;
+    stateSnapshot?: unknown;
 }
 
 export class TraceBuilder {

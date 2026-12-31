@@ -57,7 +57,7 @@ export function calculateGeneralTreeLayout(
             return x;
         }
 
-        let first = place(children[0], depth + 1);
+        const first = place(children[0], depth + 1);
         let last = first;
         for (let i = 1; i < children.length; i += 1) {
             last = place(children[i], depth + 1);

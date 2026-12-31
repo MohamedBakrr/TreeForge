@@ -1,25 +1,34 @@
 # TreeForge
 
-> TreeForge is an interactive educational application for learning tree data structures through visual examples, editable trees, and step-by-step algorithm traces.
+> TreeForge is an interactive educational application for learning trees, graph search, and game trees through visual examples, editable trees, and step-by-step algorithm traces.
 
 ## Product
 
-TreeForge helps learners understand general trees, binary trees, binary search trees, and AVL trees. The interactive BST and AVL workspaces support node insertion, editing, deletion, repositioning, and inorder, preorder, postorder, and level-order traversal.
+TreeForge helps learners understand general trees, binary trees, binary search trees, and AVL trees, then graph-search algorithms (DFS, BFS, uniform-cost search, Dijkstra, A*) and game trees (minimax, alpha-beta pruning). The interactive BST and AVL workspaces support node insertion, editing, deletion, repositioning, and inorder, preorder, postorder, and level-order traversal. The graph workspace runs each search and game-tree algorithm on built-in examples with step-by-step playback.
 
 ## Pages
 
 - [Home](https://tree-forge.vercel.app/): Product introduction and links to learning materials.
-- [Learning hub](https://tree-forge.vercel.app/learn): Overview of the available tree lessons.
+- [Learning hub](https://tree-forge.vercel.app/learn): Overview of the tree, graph, and game-tree chapters.
 - [General trees](https://tree-forge.vercel.app/learn/general-tree): Parent-child hierarchies with any number of children.
 - [Binary trees](https://tree-forge.vercel.app/learn/binary-tree): Trees with at most two child positions and no implied ordering.
 - [Binary search trees](https://tree-forge.vercel.app/learn/bst): Ordered binary trees and search operations.
 - [AVL trees](https://tree-forge.vercel.app/learn/avl): Self-balancing binary search trees and rotations.
+- [Depth-first search](https://tree-forge.vercel.app/learn/graphs/dfs): Dive down one branch with a LIFO stack, then backtrack.
+- [Breadth-first search](https://tree-forge.vercel.app/learn/graphs/bfs): Flood the frontier level by level with a FIFO queue.
+- [Uniform-cost search](https://tree-forge.vercel.app/learn/graphs/ucs): Grow the cheapest known route outward.
+- [Dijkstra's algorithm](https://tree-forge.vercel.app/learn/graphs/dijkstra): Settle every reachable distance once.
+- [A* search](https://tree-forge.vercel.app/learn/graphs/astar): Rank the frontier by cost so far plus a heuristic estimate.
+- [Minimax](https://tree-forge.vercel.app/learn/graphs/minimax): Evaluate a game tree assuming optimal play from both sides.
+- [Alpha-beta pruning](https://tree-forge.vercel.app/learn/graphs/alpha-beta): Skip branches that cannot change any decision above them.
 - [Interactive BST workspace](https://tree-forge.vercel.app/workspace/bst): Build and explore a binary search tree.
 - [Interactive AVL workspace](https://tree-forge.vercel.app/workspace/avl): Build and explore a self-balancing AVL tree.
+- [Interactive graph workspace](https://tree-forge.vercel.app/workspace/graphs): Step through graph-search and game-tree algorithms on built-in examples.
 
 ## Technical notes
 
-- The interactive workspaces run the actual tree algorithms and display operation traces.
+- The interactive workspaces run the actual algorithms and display operation traces.
 - Inorder traversal of a binary search tree visits values in ascending order.
 - AVL insertions and deletions rebalance the tree using rotations.
+- Graph search ties resolve deterministically by node creation order.
 - Workspace routes are interactive educational tools, not static reference articles.
