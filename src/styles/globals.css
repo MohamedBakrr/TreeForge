@@ -1,22 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-    --color-main-bg: #080909;
-    --color-sec-bg: #101111;
-    --color-surface: #171918;
-    --color-surface-raised: #1d201e;
-    --color-text-primary: #f2f3ee;
-    --color-text-secondary: #a0a49d;
-    --color-text-muted: #858a82;
+    --color-main-bg: #070a08;
+    --color-sec-bg: #0c100d;
+    --color-surface: #121713;
+    --color-surface-raised: #1a211c;
+    --color-text-primary: #f4f6ef;
+    --color-text-secondary: #b3bbae;
+    --color-text-muted: #8b9484;
     --color-accent-lime: #c4ff68;
-    --color-accent-lime-hover: #d5ff91;
-    --color-border-main: #292c29;
-    --color-error: #ff6464;
+    --color-accent-lime-hover: #d8ffa1;
+    --color-accent-cyan: #6ee7d8;
+    --color-accent-violet: #b79cff;
+    --color-border-main: #26302a;
+    --color-error: #ff7a7a;
     --color-warning: #ffcc70;
     --color-info: #8ab4ff;
     --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
-    --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
-    --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    --font-display: "Sora", "Inter", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 
 @layer base {
@@ -24,8 +26,9 @@
         color-scheme: dark;
         --page-gutter: clamp(1rem, 5vw, 4.5rem);
         --content-width: 80rem;
-        --focus-ring: 0 0 0 2px #080909, 0 0 0 4px #c4ff68;
-        --shadow-panel: 0 18px 48px rgb(0 0 0 / 24%);
+        --focus-ring: 0 0 0 2px #070a08, 0 0 0 4px #c4ff68;
+        --shadow-panel: 0 24px 60px rgb(0 0 0 / 35%);
+        --radius-panel: 1.25rem;
     }
 
     *,
@@ -46,7 +49,10 @@
         min-height: 100vh;
         margin: 0;
         overflow-x: hidden;
-        background: var(--color-main-bg);
+        background:
+            radial-gradient(1100px 520px at 85% -10%, rgb(196 255 104 / 7%), transparent 60%),
+            radial-gradient(900px 500px at -10% 20%, rgb(110 231 216 / 5%), transparent 55%),
+            var(--color-main-bg);
         color: var(--color-text-primary);
         font-family: var(--font-sans);
         font-size: 1rem;
@@ -67,8 +73,9 @@
     h6 {
         margin: 0;
         font-family: var(--font-display);
-        font-weight: 500;
-        line-height: 1.12;
+        font-weight: 600;
+        line-height: 1.08;
+        letter-spacing: -0.02em;
     }
 
     p {
@@ -81,12 +88,18 @@
     }
 
     button,
-    input {
+    input,
+    select {
         font: inherit;
     }
 
     button {
         color: inherit;
+        cursor: pointer;
+    }
+
+    button:disabled {
+        cursor: not-allowed;
     }
 
     :focus-visible {
@@ -103,6 +116,21 @@
     code {
         font-family: var(--font-mono);
     }
+
+    ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background: #2c372f;
+        border-radius: 999px;
+        border: 2px solid var(--color-main-bg);
+    }
+
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
 }
 
 @layer components {
@@ -113,48 +141,140 @@
         justify-content: center;
         gap: 0.5rem;
         border: 1px solid transparent;
-        border-radius: 0.375rem;
-        padding: 0.625rem 1rem;
+        border-radius: 999px;
+        padding: 0.625rem 1.125rem;
         font-size: 0.875rem;
         font-weight: 600;
         line-height: 1.25rem;
         transition:
-            background-color 140ms ease,
-            border-color 140ms ease,
-            color 140ms ease;
+            background-color 160ms ease,
+            border-color 160ms ease,
+            color 160ms ease,
+            transform 160ms ease;
+    }
+
+    .tf-button:active:not(:disabled) {
+        transform: translateY(1px);
     }
 
     .tf-button-primary {
         background: var(--color-accent-lime);
         color: var(--color-main-bg);
+        box-shadow: 0 8px 28px rgb(196 255 104 / 18%);
     }
 
-    .tf-button-primary:hover {
+    .tf-button-primary:hover:not(:disabled) {
         background: var(--color-accent-lime-hover);
     }
 
     .tf-button-secondary {
         border-color: var(--color-border-main);
-        background: var(--color-surface);
+        background: rgb(18 23 19 / 72%);
         color: var(--color-text-primary);
     }
 
-    .tf-button-secondary:hover {
-        border-color: #555a53;
+    .tf-button-secondary:hover:not(:disabled) {
+        border-color: #46544a;
         background: var(--color-surface-raised);
     }
 
     .tf-panel {
         border: 1px solid var(--color-border-main);
-        background: var(--color-sec-bg);
+        border-radius: var(--radius-panel);
+        background: linear-gradient(180deg, rgb(255 255 255 / 2.5%), transparent 40%), var(--color-sec-bg);
+        box-shadow: var(--shadow-panel);
+    }
+
+    .tf-card {
+        border: 1px solid var(--color-border-main);
+        border-radius: var(--radius-panel);
+        background: var(--color-surface);
+        transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
+    }
+
+    a.tf-card:hover,
+    button.tf-card:hover {
+        border-color: #46544a;
+        background: var(--color-surface-raised);
+        transform: translateY(-2px);
     }
 
     .tf-eyebrow {
         color: var(--color-text-muted);
         font-family: var(--font-mono);
         font-size: 0.6875rem;
-        letter-spacing: 0.12em;
+        font-weight: 600;
+        letter-spacing: 0.14em;
         line-height: 1.4;
+        text-transform: uppercase;
+    }
+
+    .tf-input,
+    .tf-select {
+        min-height: 2.75rem;
+        width: 100%;
+        border: 1px solid var(--color-border-main);
+        border-radius: 0.75rem;
+        background: var(--color-main-bg);
+        padding: 0.55rem 0.85rem;
+        font-size: 0.875rem;
+        color: var(--color-text-primary);
+    }
+
+    .tf-input::placeholder {
+        color: var(--color-text-muted);
+    }
+
+    .tf-input:focus,
+    .tf-select:focus {
+        border-color: var(--color-accent-lime);
+        outline: none;
+        box-shadow: 0 0 0 3px rgb(196 255 104 / 18%);
+    }
+
+    .tf-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        border: 1px solid var(--color-border-main);
+        border-radius: 999px;
+        padding: 0.2rem 0.65rem;
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        color: var(--color-text-secondary);
+        background: rgb(18 23 19 / 72%);
+    }
+
+    .tf-chip-active {
+        border-color: var(--color-accent-lime);
+        color: var(--color-main-bg);
+        background: var(--color-accent-lime);
+        font-weight: 700;
+    }
+
+    .tf-canvas-bg {
+        background-color: #0a0e0b;
+        background-image: radial-gradient(circle, rgb(196 255 104 / 9%) 1px, transparent 1px);
+        background-size: 26px 26px;
+    }
+
+    .tf-nav-link {
+        border-radius: 999px;
+        padding: 0.45rem 0.85rem;
+        font-size: 0.875rem;
+        color: var(--color-text-secondary);
+        transition: color 140ms ease, background-color 140ms ease;
+        white-space: nowrap;
+    }
+
+    .tf-nav-link:hover {
+        color: var(--color-text-primary);
+        background: rgb(255 255 255 / 4%);
+    }
+
+    .tf-nav-link[aria-current="page"] {
+        color: var(--color-accent-lime);
+        background: rgb(196 255 104 / 8%);
     }
 }
 

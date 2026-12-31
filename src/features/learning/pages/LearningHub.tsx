@@ -1,7 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
-import { RepositoryLink } from '../../../app/RepositoryLink';
+import { SiteFooter, SiteHeader } from '../../../app/SiteChrome';
 import { graphLessonList } from '../../graphs/lessons/graphLessons';
 
 const treeTypes = [
@@ -43,15 +43,7 @@ export function LearningHub() {
                 description="Eleven visual chapters: trees and AVL balancing plus graph-search algorithms — DFS, BFS, UCS, Dijkstra, A* — and game trees with minimax and alpha-beta."
                 path="/learn"
             />
-            <header className="mx-auto max-w-[1280px] px-[var(--page-gutter)]">
-                <div className="flex h-[76px] items-center justify-between border-b border-border-main">
-                    <Link to="/" className="text-xs font-semibold tracking-[0.2em]">TREEFORGE</Link>
-                    <nav aria-label="Main navigation" className="flex items-center gap-3 sm:gap-5">
-                        <Link to="/" className="text-sm text-text-secondary transition-colors hover:text-text-primary">Home</Link>
-                        <RepositoryLink />
-                    </nav>
-                </div>
-            </header>
+            <SiteHeader />
 
             <main className="mx-auto max-w-[1120px] px-[var(--page-gutter)] pb-20 pt-14 md:pt-20">
                 <header className="grid gap-6 border-b border-border-main pb-10 md:grid-cols-[1fr_0.7fr] md:items-end">
@@ -144,6 +136,7 @@ export function LearningHub() {
                     </div>
                 </div>
             </main>
+            <SiteFooter />
         </div>
     );
 }
