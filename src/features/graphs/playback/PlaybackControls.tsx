@@ -38,8 +38,8 @@ export function PlaybackControls({ playback, className = '' }: PlaybackControlsP
                     onClick={reset}
                     disabled={!hasRun}
                     aria-label="Restart traversal"
-                    title="Restart"
-                    className="tf-icon-btn"
+                    data-tip="Restart" data-tip-pos="bottom"
+                    className="tf-tip tf-icon-btn"
                 >
                     <RotateCcw aria-hidden="true" size={17} />
                 </button>
@@ -48,8 +48,8 @@ export function PlaybackControls({ playback, className = '' }: PlaybackControlsP
                     onClick={stepBack}
                     disabled={isAtStart}
                     aria-label="Previous trace step"
-                    title="Previous step"
-                    className="tf-icon-btn"
+                    data-tip="Previous step" data-tip-pos="bottom"
+                    className="tf-tip tf-icon-btn"
                 >
                     <ChevronLeft aria-hidden="true" size={19} />
                 </button>
@@ -58,8 +58,8 @@ export function PlaybackControls({ playback, className = '' }: PlaybackControlsP
                     onClick={togglePlay}
                     disabled={!hasRun}
                     aria-label={isPlaying ? 'Pause traversal' : 'Play traversal'}
-                    title={isPlaying ? 'Pause' : 'Play'}
-                    className="tf-icon-btn tf-icon-btn-primary"
+                    data-tip={isPlaying ? 'Pause' : 'Play'} data-tip-pos="bottom"
+                    className="tf-tip tf-icon-btn tf-icon-btn-primary"
                 >
                     {isPlaying
                         ? <Pause aria-hidden="true" size={17} />
@@ -70,8 +70,8 @@ export function PlaybackControls({ playback, className = '' }: PlaybackControlsP
                     onClick={stepForward}
                     disabled={isAtEnd}
                     aria-label="Next trace step"
-                    title="Next step"
-                    className="tf-icon-btn"
+                    data-tip="Next step" data-tip-pos="bottom"
+                    className="tf-tip tf-icon-btn"
                 >
                     <ChevronRight aria-hidden="true" size={19} />
                 </button>

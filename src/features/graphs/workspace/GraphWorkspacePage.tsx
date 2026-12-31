@@ -27,6 +27,7 @@ import {
     setNodeLabel,
 } from '../../../graphs/core/model';
 import { SeoHead } from '../../../app/SeoHead';
+import { CanvasLegend } from '../../../visualization/canvasChrome';
 import { runAlphaBeta } from '../../../graphs/algorithms/alpha-beta';
 import { runAstar } from '../../../graphs/algorithms/astar';
 import { runBfs } from '../../../graphs/algorithms/bfs';
@@ -424,9 +425,9 @@ export function GraphWorkspacePage() {
                     <h1 className="truncate text-sm font-medium tracking-tight">Graph workspace</h1>
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-1 sm:gap-2">
-                    <Link to="/learn" aria-label="Learn" title="Learn" className="tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/bst" aria-label="Tree workspace" title="Tree workspace" className="tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/custom" aria-label="My own tree" title="My own tree" className="tf-icon-btn hidden md:inline-flex"><Shapes aria-hidden="true" size={17} /></Link>
+                    <Link to="/learn" aria-label="Learn" data-tip="Learn" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
+                    <Link to="/workspace/bst" aria-label="Tree workspace" data-tip="Tree workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
+                    <Link to="/workspace/custom" aria-label="My own tree" data-tip="My own tree" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><Shapes aria-hidden="true" size={17} /></Link>
                     <RepositoryLink />
                 </nav>
             </header>
@@ -656,8 +657,10 @@ export function GraphWorkspacePage() {
                                 onToggle={toggleSettings}
                                 panelId="graph-workspace-settings"
                             />
-                            <span className="hidden min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
-                                {customMode ? 'Your graph' : exampleTitle}
+                            <span className="tf-toolbar-words">
+                                <span className="min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted">
+                                    {customMode ? 'Your graph' : exampleTitle}
+                                </span>
                             </span>
                         </div>
                         <div className="tf-float right-3 top-3 p-1.5">
@@ -680,11 +683,12 @@ export function GraphWorkspacePage() {
                                     <button
                                         key={id}
                                         type="button"
-                                        title={label}
+                                        data-tip={label}
+                                        data-tip-pos="right"
                                         aria-label={label}
                                         aria-pressed={tool === id}
                                         onClick={() => { setTool(id); setConnectFromId(null); setEditorNotice(null); }}
-                                        className="tf-tool-btn"
+                                        className="tf-tip tf-tool-btn"
                                     >
                                         <Icon aria-hidden="true" size={17} />
                                     </button>
@@ -709,9 +713,11 @@ export function GraphWorkspacePage() {
                                     <button
                                         type="button"
                                         onClick={() => setConversion(null)}
-                                        className="tf-button tf-button-secondary min-h-10 shrink-0 px-3 text-sm"
+                                        aria-label="Back to graph"
+                                        className="tf-expand tf-button tf-button-secondary min-h-10 shrink-0 px-3 text-sm"
                                     >
-                                        <ArrowLeft aria-hidden="true" size={15} /> Back to graph
+                                        <ArrowLeft aria-hidden="true" size={15} />
+                                        <span aria-hidden="true" className="tf-expand-label">Back to graph</span>
                                     </button>
                                 </div>
 
@@ -721,9 +727,7 @@ export function GraphWorkspacePage() {
                                         labels={labelMap}
                                         showNonTreeEdges={showNonTreeEdges}
                                     />
-                                    <figcaption className="tf-legend">
-                                        solid tree edge · dashed non-tree
-                                    </figcaption>
+                                    <CanvasLegend text="solid tree edge · dashed non-tree" />
                                 </figure>
                             </section>
                         ) : (
@@ -773,20 +777,16 @@ export function GraphWorkspacePage() {
                                                 state={playbackState}
                                             />
                                         )}
-                                        <figcaption className="tf-legend">
-                                            {customMode
-                                                ? 'lime start · dashed goal · cyan selected · drag empty space to marquee'
-                                                : 'filled start · dashed goal · thick path'}
-                                        </figcaption>
+                                        <CanvasLegend text={customMode
+                                            ? 'lime start · dashed goal · cyan selected · drag empty space to marquee'
+                                            : 'filled start · dashed goal · thick path'} />
                                     </figure>
                                 </div>
                             )}
                             {!searchMode && gameTree && (
                                 <figure className="absolute inset-0">
                                     <GameTreeCanvas tree={gameTree} title={exampleTitle} state={playbackState} />
-                                    <figcaption className="tf-legend">
-                                        v value · α β bounds · dashed pruned
-                                    </figcaption>
+                                    <CanvasLegend text="v value · α β bounds · dashed pruned" />
                                 </figure>
                             )}
                             {searchMode && !activeModel && (

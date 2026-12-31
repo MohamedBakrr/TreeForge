@@ -415,3 +415,83 @@
     /* Editor tool rail never runs into the top toolbar or legend. */
     .tf-vtoolbar { max-height: calc(100% - 10rem); overflow-y: auto; }
 }
+
+@layer components {
+    /* --- Hover labels: floating chrome is icon-only until hover/focus --- */
+    /* Designed tooltip replacing the raw browser title on canvas chrome.
+       Shows on hover, keyboard focus-visible, and .tf-tip-show (touch tap
+       toggles it, e.g. the legend). Position via data-tip-pos. */
+    .tf-tip { position: relative; }
+    .tf-tip::after {
+        content: attr(data-tip);
+        position: absolute; z-index: 40; pointer-events: none;
+        max-width: min(16rem, calc(100vw - 2rem)); width: max-content;
+        border: 1px solid rgb(255 255 255 / 12%); border-radius: 8px;
+        background: rgb(10 13 11 / 94%); padding: .3rem .55rem;
+        font-family: var(--font-sans); font-size: 11px; font-weight: 550;
+        line-height: 1.35; letter-spacing: normal; text-transform: none;
+        color: var(--color-text-primary); white-space: normal; text-align: left;
+        box-shadow: 0 10px 28px rgb(0 0 0 / 45%);
+        opacity: 0; visibility: hidden; transform: translateY(2px);
+        transition: opacity 160ms ease, transform 160ms ease, visibility 0s linear 160ms;
+    }
+    .tf-tip:hover::after, .tf-tip:focus-visible::after, .tf-tip.tf-tip-show::after {
+        opacity: 1; visibility: visible; transform: none;
+        transition: opacity 160ms ease, transform 160ms ease;
+    }
+    .tf-tip[data-tip-pos="top"]::after { bottom: calc(100% + .5rem); left: 50%; translate: -50% 0; }
+    .tf-tip[data-tip-pos="bottom"]::after { top: calc(100% + .5rem); left: 50%; translate: -50% 0; }
+    .tf-tip[data-tip-pos="right"]::after { left: calc(100% + .5rem); top: 50%; translate: 0 -50%; }
+    .tf-tip[data-tip-pos="left"]::after { right: calc(100% + .5rem); top: 50%; translate: 0 -50%; }
+    .tf-tip[data-tip-pos="bottom-left"]::after { top: calc(100% + .5rem); left: 0; }
+    .tf-tip[data-tip-pos="bottom-right"]::after { top: calc(100% + .5rem); right: 0; }
+    .tf-tip[data-tip-pos="top-left"]::after { bottom: calc(100% + .5rem); left: 0; }
+    .tf-tip[data-tip-pos="top-right"]::after { bottom: calc(100% + .5rem); right: 0; }
+    /* Expanding label inside a floating button/bar: collapsed to icon-only,
+       the word slides open on hover/focus-within (and while pressed on
+       touch, so a tap at least flashes the word before the action). */
+    .tf-expand-label {
+        display: inline-block; max-width: 0; margin-left: 0; overflow: hidden;
+        opacity: 0; white-space: nowrap; vertical-align: middle;
+        transition: max-width 240ms ease, opacity 180ms ease, margin-left 240ms ease;
+    }
+    .tf-expand:hover .tf-expand-label,
+    .tf-expand:focus-visible .tf-expand-label,
+    .tf-expand:focus-within .tf-expand-label,
+    .tf-expand:active .tf-expand-label {
+        max-width: 14rem; margin-left: .4rem; opacity: 1;
+    }
+    /* Top-left floating toolbar: title/meta words stay collapsed until the
+       bar is hovered or keyboard focus lands inside it. */
+    .tf-float-toolbar .tf-toolbar-words {
+        display: flex; min-width: 0; align-items: center; gap: .75rem;
+        max-width: 0; overflow: hidden; opacity: 0;
+        transition: max-width 260ms ease, opacity 200ms ease;
+    }
+    .tf-float-toolbar:hover .tf-toolbar-words,
+    .tf-float-toolbar:focus-within .tf-toolbar-words {
+        max-width: min(26rem, calc(100vw - 12rem)); opacity: 1;
+    }
+    /* Legend: a small info button; the explanation is its tooltip. */
+    .tf-legend-btn {
+        position: absolute; z-index: 15; bottom: .75rem; left: .75rem;
+        display: inline-flex; width: 2.25rem; height: 2.25rem;
+        align-items: center; justify-content: center;
+        border: 1px solid rgb(255 255 255 / 9%); border-radius: 10px;
+        background: rgb(10 13 11 / 82%); color: var(--color-text-muted);
+        backdrop-filter: blur(10px);
+        transition: color 140ms ease, background-color 140ms ease;
+    }
+    .tf-legend-btn:hover, .tf-legend-btn:focus-visible, .tf-legend-btn.tf-tip-show {
+        color: var(--color-accent-lime); background: rgb(16 20 17 / 92%);
+    }
+    .tf-legend-btn::after { font-family: var(--font-mono); font-size: 11px; }
+    /* Floating bars must not clip the tooltips that escape them. */
+    [aria-label="Canvas controls"] { overflow: visible; }
+    [aria-label="Canvas controls"] button:first-child { border-radius: 12px 0 0 12px; }
+    [aria-label="Canvas controls"] button:last-child { border-radius: 0 12px 12px 0; }
+    .tf-vtoolbar { overflow: visible; }
+    @media (prefers-reduced-motion: reduce) {
+        .tf-tip::after, .tf-expand-label, .tf-float-toolbar .tf-toolbar-words { transition: none; }
+    }
+}
