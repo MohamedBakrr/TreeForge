@@ -12,7 +12,7 @@ import { BSTEngine } from '../../../trees/bst/engine';
 import { BinaryTreeNode, NodeId } from '../../../trees/core/types';
 import { TraceBuilder, TraceEvent } from '../../../trees/trace/events';
 import { TreeCanvas } from '../../../visualization/TreeCanvas';
-import { searchTreeValue, traverseTree, TraversalOrder, TreeSearchResult } from '../../../trees/search/treeSearch';
+import { searchTreeByMethod, traverseTree, TREE_SEARCH_METHOD_LABELS, TraversalOrder, TreeSearchMethod, TreeSearchResult } from '../../../trees/search/treeSearch';
 import { readWorkspaceSnapshot, writeWorkspaceSnapshot } from '../workspaceStorage';
 
 type WorkspaceEngine = BSTEngine | AVLEngine;
@@ -63,7 +63,8 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
     const [isTraversalPlaying, setIsTraversalPlaying] = useState(false);
     const [searchValue, setSearchValue] = useState('');
     const [searchError, setSearchError] = useState('');
-    const [searchResult, setSearchResult] = useState<TreeSearchResult | null>(null);
+    const [searchResult, setSearchResult] = useState<(TreeSearchResult & { method: TreeSearchMethod }) | null>(null);
+    const [searchMethod, setSearchMethod] = useState<TreeSearchMethod>('bst');
     const [speedMs, setSpeedMs] = useState(650);
     const [resultNotice, setResultNotice] = useState<string | null>(null);
     const [persistenceError, setPersistenceError] = useState<string | null>(initialWorkspace.error);
@@ -323,7 +324,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
             setSearchError('Enter a whole number to search for.');
             return;
         }
-        const result = searchTreeValue(nodes, rootId, target);
+        const result = searchTreeByMethod(nodes, rootId, target, searchMethod);
         setSearchError('');
         setActiveTrace(result.events);
         setCurrentStepIndex(0);
@@ -479,6 +480,17 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     </SettingsSection>
 
                     <SettingsSection icon={Search} title="Search" name="tree-settings">
+                        <label htmlFor="search-method" className="sr-only">Choose search method</label>
+                        <select
+                            id="search-method"
+                            value={searchMethod}
+                            onChange={(event) => setSearchMethod(event.target.value as TreeSearchMethod)}
+                            className="tf-select mb-2"
+                        >
+                            {(Object.keys(TREE_SEARCH_METHOD_LABELS) as TreeSearchMethod[]).map((method) => (
+                                <option key={method} value={method}>{TREE_SEARCH_METHOD_LABELS[method]}</option>
+                            ))}
+                        </select>
                         <form
                             onSubmit={(event) => {
                                 event.preventDefault();
@@ -503,7 +515,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                             {searchError && (
                                 <p id="search-value-error" role="alert" className="mt-2 text-sm text-error">{searchError}</p>
                             )}
-                            <button type="submit" disabled={!rootId} aria-label="Run search" title="Smaller goes left, larger goes right" className="tf-button tf-button-primary mt-2 min-h-10 w-full disabled:opacity-50">
+                            <button type="submit" disabled={!rootId} aria-label="Run search" title="Search by the chosen method" className="tf-button tf-button-primary mt-2 min-h-10 w-full disabled:opacity-50">
                                 <Search aria-hidden="true" size={15} /> Search
                             </button>
                         </form>
@@ -517,10 +529,12 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                             onChange={(event) => setTraversalOrder(event.target.value as TraversalOrder)}
                             className="tf-select"
                         >
+                            <option value="bfs">BFS · breadth-first (queue)</option>
+                            <option value="dfs">DFS · depth-first (stack)</option>
                             <option value="inorder">Inorder · left, node, right</option>
                             <option value="preorder">Preorder · node, left, right</option>
                             <option value="postorder">Postorder · left, right, node</option>
-                            <option value="levelorder">Level order · breadth-first</option>
+                            <option value="levelorder">Level order · same order as BFS</option>
                         </select>
                         <button
                             type="button"
@@ -619,13 +633,17 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                             />
                             <span className="tf-toolbar-words"><h2 className="truncate text-sm font-medium">{treeType === 'avl' ? 'AVL' : 'BST'}</h2></span>
                         <span className="tf-toolbar-words"><span className="min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] text-text-muted">
-                            {traversalOrder === 'inorder'
-                                ? 'INORDER / LEFT → NODE → RIGHT'
-                                : traversalOrder === 'preorder'
-                                    ? 'PREORDER / NODE → LEFT → RIGHT'
-                                    : traversalOrder === 'postorder'
-                                        ? 'POSTORDER / LEFT → RIGHT → NODE'
-                                        : 'LEVEL ORDER / BREADTH-FIRST'}
+                            {traversalOrder === 'bfs'
+                                ? 'BFS / BREADTH-FIRST · QUEUE'
+                                : traversalOrder === 'dfs'
+                                    ? 'DFS / DEPTH-FIRST · STACK'
+                                    : traversalOrder === 'inorder'
+                                        ? 'INORDER / LEFT → NODE → RIGHT'
+                                        : traversalOrder === 'preorder'
+                                            ? 'PREORDER / NODE → LEFT → RIGHT'
+                                            : traversalOrder === 'postorder'
+                                                ? 'POSTORDER / LEFT → RIGHT → NODE'
+                                                : 'LEVEL ORDER / BREADTH-FIRST'}
                         </span></span>
                     </div>
 
@@ -728,7 +746,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                                 : `${searchResult.target} is not in this tree`}
                                         </p>
                                         <p className="mt-2 text-sm text-text-secondary">
-                                            {searchResult.comparisons} comparison{searchResult.comparisons === 1 ? '' : 's'} along the path:
+                                            {searchResult.comparisons} comparison{searchResult.comparisons === 1 ? '' : 's'} via {TREE_SEARCH_METHOD_LABELS[searchResult.method]}:
                                         </p>
                                         <ol aria-label="Search path" className="mt-3 flex flex-wrap items-center gap-2">
                                             {searchResult.path.map((value, index) => (

@@ -52,6 +52,20 @@ describe('WorkspacePage settings panel', () => {
         expect(screen.getByRole('button', { name: 'Insert node' })).toBeTruthy();
     });
 
+    it('offers BFS/DFS traversal and a choice of search method', () => {
+        renderWorkspace();
+        const traversal = screen.getByLabelText('Choose traversal order') as HTMLSelectElement;
+        const traversalValues = Array.from(traversal.options).map((option) => option.value);
+        expect(traversalValues).toContain('bfs');
+        expect(traversalValues).toContain('dfs');
+        const method = screen.getByLabelText('Choose search method') as HTMLSelectElement;
+        const methodValues = Array.from(method.options).map((option) => option.value);
+        expect(methodValues).toEqual(
+            expect.arrayContaining(['bst', 'bfs', 'dfs', 'inorder', 'preorder', 'postorder', 'levelorder']),
+        );
+        expect(method.value).toBe('bst');
+    });
+
     it('auto-opens the output sidebar with the trace when a node is inserted', () => {
         const scrollIntoView = vi.fn();
         Element.prototype.scrollIntoView = scrollIntoView;

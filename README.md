@@ -37,7 +37,8 @@ TreeForge pairs concise lessons with interactive workspaces. Learn a tree's rule
 - Study seven graph and game-tree algorithms: DFS, BFS, uniform-cost search, Dijkstra, A*, minimax, and alpha-beta pruning, each with a lesson and a step-through workspace run.
 - Insert, edit, and delete values in the BST and AVL workspaces.
 - Reset a workspace to an empty tree.
-- Run inorder, preorder, postorder, or level-order traversal with animated progress, explanatory events, and the final value sequence.
+- Run BFS, DFS, inorder, preorder, postorder, or level-order traversal with animated progress, explanatory events, and the final value sequence.
+- Build your own general tree freely on the canvas — click to place nodes, drag them, connect parent to child (forests allowed) — and search it by BFS, DFS, or a classic order.
 - Select nodes to inspect relationships and, in the AVL workspace, height and balance factor.
 - Reposition nodes visually without changing their logical parent/child relationships.
 - Pan and zoom the canvas, including pinch-to-zoom on touch screens.
