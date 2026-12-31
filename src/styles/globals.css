@@ -495,3 +495,84 @@
         .tf-tip::after, .tf-expand-label, .tf-float-toolbar .tf-toolbar-words { transition: none; }
     }
 }
+
+@layer components {
+    /* --- Compact value popover (edge weight / node h(n) editor) --- */
+    /* Number inputs keep keyboard stepping but lose the native spinner,
+       which clashed with the dark chrome in every workspace field. */
+    input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+    .tf-value-popover {
+        width: 12rem; max-width: calc(100% - 1rem);
+        border: 1px solid rgb(255 255 255 / 12%); border-radius: 14px;
+        background: rgb(13 18 14 / 96%); padding: .75rem;
+        box-shadow: 0 18px 44px rgb(0 0 0 / 52%);
+        backdrop-filter: blur(14px);
+        animation: tf-pop-in 140ms ease-out;
+    }
+    .tf-value-popover[data-side="above"] { transform-origin: 50% 100%; }
+    .tf-value-popover[data-side="below"] { transform-origin: 50% 0; }
+    .tf-value-popover[data-side="bottom"] { transform-origin: 50% 100%; }
+    @keyframes tf-pop-in {
+        from { opacity: 0; transform: translateY(4px) scale(.98); }
+        to { opacity: 1; transform: none; }
+    }
+    .tf-value-popover-title {
+        display: flex; align-items: center; gap: .45rem;
+        font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+        letter-spacing: .12em; line-height: 1.3; text-transform: uppercase;
+        color: var(--color-text-muted); white-space: nowrap;
+    }
+    .tf-value-popover-title::before {
+        content: ""; width: .4375rem; height: .4375rem; flex-shrink: 0;
+        border-radius: 2px; background: var(--color-accent-lime);
+    }
+    .tf-value-popover-input {
+        height: 2.375rem; width: 100%; margin-top: .55rem;
+        border: 1px solid rgb(255 255 255 / 14%); border-radius: 10px;
+        background: var(--color-main-bg); padding: .45rem .65rem;
+        font-family: var(--font-mono); font-size: .9375rem; font-weight: 600;
+        line-height: 1.2; color: var(--color-text-primary);
+        caret-color: var(--color-accent-lime);
+    }
+    .tf-value-popover-input::placeholder { color: var(--color-text-muted); font-weight: 400; }
+    .tf-value-popover-input:focus {
+        border-color: var(--color-accent-lime); outline: none;
+        box-shadow: 0 0 0 3px rgb(196 255 104 / 18%);
+    }
+    .tf-value-popover-input[aria-invalid="true"] {
+        border-color: var(--color-error);
+        box-shadow: 0 0 0 3px rgb(255 122 122 / 16%);
+    }
+    .tf-value-popover-note { margin-top: .5rem; font-size: 11px; line-height: 1.45; }
+    .tf-value-popover-actions {
+        display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .625rem;
+    }
+    .tf-value-popover-btn {
+        display: inline-flex; height: 2.125rem; align-items: center; justify-content: center;
+        gap: .35rem; border: 1px solid transparent; border-radius: 999px;
+        padding: 0 .75rem; font-size: .8125rem; font-weight: 650; line-height: 1;
+        white-space: nowrap; overflow-wrap: normal;
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+    }
+    .tf-value-popover-btn:active { transform: translateY(1px); }
+    .tf-value-popover-btn-primary {
+        background: var(--color-accent-lime); color: var(--color-main-bg);
+        box-shadow: 0 6px 18px rgb(196 255 104 / 16%);
+    }
+    .tf-value-popover-btn-primary:hover { background: var(--color-accent-lime-hover); }
+    .tf-value-popover-btn-ghost {
+        border-color: rgb(255 255 255 / 12%); background: rgb(255 255 255 / 3%);
+        color: var(--color-text-secondary);
+    }
+    .tf-value-popover-btn-ghost:hover {
+        border-color: rgb(255 255 255 / 20%); background: rgb(255 255 255 / 7%);
+        color: var(--color-text-primary);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .tf-value-popover { animation: none; }
+        .tf-value-popover-btn { transition: none; }
+    }
+}

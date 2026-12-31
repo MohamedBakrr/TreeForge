@@ -468,7 +468,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                 <p id="node-value-error" role="alert" className="mt-2 text-sm text-error">{inputError}</p>
                             )}
                             <div className="mt-2 flex items-center gap-1">
-                                <button type="submit" aria-label="Insert node" title="Insert node" className="tf-button tf-button-primary min-h-10 flex-1">
+                                <button type="submit" aria-label="Insert node" title="Insert node" className="tf-button tf-button-primary min-h-10 flex-1 whitespace-nowrap px-3">
                                     <Plus aria-hidden="true" size={15} /> Insert
                                 </button>
                                 <button type="button" onClick={handleReset} aria-label="Reset tree" title="Reset tree" className="tf-icon-btn">
@@ -563,7 +563,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                             <p id="edit-node-error" role="alert" className="mt-2 text-sm text-error">{nodeError}</p>
                                         )}
                                         <div className="mt-2 flex items-center gap-1">
-                                            <button type="submit" aria-label="Update and reposition" title="Update and reposition" className="tf-button tf-button-secondary min-h-10 flex-1">
+                                            <button type="submit" aria-label="Update and reposition" title="Update and reposition" className="tf-button tf-button-secondary min-h-10 flex-1 whitespace-nowrap px-3">
                                                 <Check aria-hidden="true" size={15} /> Update
                                             </button>
                                             <button type="button" onClick={handleDeleteNode} aria-label="Delete node" title="Delete node" className="tf-icon-btn hover:!text-error">

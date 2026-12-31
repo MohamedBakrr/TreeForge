@@ -429,7 +429,7 @@ export function CustomTreeWorkspacePage() {
                                         <p id="custom-edit-error" role="alert" className="mt-2 text-sm text-error">{nodeError}</p>
                                     )}
                                     <div className="mt-2 flex items-center gap-1">
-                                        <button type="submit" aria-label="Rename node" title="Rename node" className="tf-button tf-button-secondary min-h-10 flex-1">
+                                        <button type="submit" aria-label="Rename node" title="Rename node" className="tf-button tf-button-secondary min-h-10 flex-1 whitespace-nowrap px-3">
                                             <Check aria-hidden="true" size={15} /> Rename
                                         </button>
                                         <button type="button" onClick={handleMakeRoot} disabled={selectedNode.id === tree.rootId} aria-label="Make this the root" title="Make this the root" className="tf-icon-btn disabled:opacity-40">

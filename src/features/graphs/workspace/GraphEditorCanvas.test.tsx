@@ -8,15 +8,19 @@ import { EditorTool, GraphEditorCanvas } from './GraphEditorCanvas';
 const initialModel: GraphModel = {
     direction: 'undirected',
     nextOrder: 3,
-    edges: [],
+    edges: [{ id: 'ab', source: 'a', target: 'b', weight: 3 }],
     nodes: [
-        { id: 'a', label: 'A', order: 0, x: 100, y: 100 },
+        { id: 'a', label: 'A', order: 0, x: 100, y: 100, heuristic: 2 },
         { id: 'b', label: 'B', order: 1, x: 300, y: 100 },
         { id: 'c', label: 'C', order: 2, x: 700, y: 400 },
     ],
 };
 
-function Harness({ onMoveNodes }: { onMoveNodes?: (moves: Array<{ nodeId: GraphNodeId; x: number; y: number }>) => void }) {
+function Harness({ onMoveNodes, onSetEdgeWeight, onSetNodeHeuristic }: {
+    onMoveNodes?: (moves: Array<{ nodeId: GraphNodeId; x: number; y: number }>) => void;
+    onSetEdgeWeight?: (edgeId: string, weight: number) => void;
+    onSetNodeHeuristic?: (nodeId: GraphNodeId, heuristic: number | undefined) => void;
+}) {
     const [model, setModel] = useState(initialModel);
     const [tool, setTool] = useState<EditorTool>('move');
     const [selectedNodeId, setSelectedNodeId] = useState<GraphNodeId | null>(null);
@@ -66,6 +70,8 @@ function Harness({ onMoveNodes }: { onMoveNodes?: (moves: Array<{ nodeId: GraphN
                     setSelectedNodeId(null);
                 }}
                 onToolChange={setTool}
+                onSetEdgeWeight={onSetEdgeWeight}
+                onSetNodeHeuristic={onSetNodeHeuristic}
             />
         </div>
     );
@@ -168,5 +174,69 @@ describe('GraphEditorCanvas selection + camera', () => {
         expect(after).not.toBe(before);
         expect(Number(after?.split(' ')[2])).toBeLessThan(Number(before?.split(' ')[2]));
         expect(container.querySelector('[data-canvas-dots="true"]')).toBeTruthy();
+    });
+});
+
+describe('GraphEditorCanvas value popover', () => {
+    beforeEach(() => {
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+            x: 0, y: 0, left: 0, top: 0, right: 900, bottom: 560, width: 900, height: 560,
+            toJSON: () => ({}),
+        } as DOMRect);
+    });
+
+    const openEdgeEditor = (container: HTMLElement) => {
+        const label = Array.from(container.querySelectorAll('text'))
+            .find((node) => node.textContent?.includes('3'));
+        fireEvent.click(label!);
+        return screen.getByTestId('value-popover');
+    };
+
+    it('opens a compact popover from the weight label, value focused and selected', () => {
+        const { container } = render(<Harness />);
+        const popover = openEdgeEditor(container);
+        expect(popover.textContent).toContain('Weight · A — B');
+        const input = screen.getByLabelText('Weight of edge A and B') as HTMLInputElement;
+        expect(input.value).toBe('3');
+        expect(document.activeElement).toBe(input);
+        expect(input.selectionStart).toBe(0);
+        expect(input.selectionEnd).toBe(1);
+        expect(screen.getByRole('button', { name: /Save/ })).toBeTruthy();
+        expect(screen.getByRole('button', { name: /Cancel/ })).toBeTruthy();
+    });
+
+    it('Enter saves the new weight and closes; Esc cancels without saving', () => {
+        const onSetEdgeWeight = vi.fn();
+        const { container } = render(<Harness onSetEdgeWeight={onSetEdgeWeight} />);
+        openEdgeEditor(container);
+        const input = screen.getByLabelText('Weight of edge A and B');
+        fireEvent.change(input, { target: { value: '4.5' } });
+        fireEvent.submit(screen.getByTestId('value-popover'));
+        expect(onSetEdgeWeight).toHaveBeenCalledWith('ab', 4.5);
+        expect(screen.queryByTestId('value-popover')).toBeNull();
+
+        openEdgeEditor(container);
+        fireEvent.change(screen.getByLabelText('Weight of edge A and B'), { target: { value: '9' } });
+        fireEvent.keyDown(screen.getByTestId('value-popover'), { key: 'Escape' });
+        expect(screen.queryByTestId('value-popover')).toBeNull();
+        expect(onSetEdgeWeight).toHaveBeenCalledTimes(1);
+    });
+
+    it('clicking outside cancels; an invalid h(n) shows a small error and stays open', () => {
+        const onSetNodeHeuristic = vi.fn();
+        render(<Harness onSetNodeHeuristic={onSetNodeHeuristic} />);
+        fireEvent.doubleClick(screen.getByRole('button', { name: 'Node A' }));
+        const popover = screen.getByTestId('value-popover');
+        expect(popover.textContent).toContain('h(n) · A');
+        const input = screen.getByLabelText('Heuristic h(n) of node A for A*');
+        fireEvent.change(input, { target: { value: '-2' } });
+        fireEvent.submit(popover);
+        expect(screen.getByRole('alert').textContent).toContain('non-negative');
+        expect(screen.getByTestId('value-popover')).toBeTruthy();
+        expect(onSetNodeHeuristic).not.toHaveBeenCalled();
+
+        fireEvent.pointerDown(document.body);
+        expect(screen.queryByTestId('value-popover')).toBeNull();
+        expect(onSetNodeHeuristic).not.toHaveBeenCalled();
     });
 });
