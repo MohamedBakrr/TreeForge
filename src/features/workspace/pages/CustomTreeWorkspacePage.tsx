@@ -6,16 +6,20 @@ import {
     Check,
     Crown,
     Eraser,
+    Hand,
     Info,
     ListTree,
+    MousePointer2,
     Network,
     Play,
     Plus,
     RotateCcw,
     Search,
     Shapes,
+    Spline,
     Trash2,
     TreeDeciduous,
+    Unlink,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
@@ -31,19 +35,24 @@ import {
     CustomTreeStep,
     CustomTraversalOrder,
     addCustomChild,
+    addFreeNode,
     clearCustomTree,
+    connectCustomNodes,
     customNodeDepth,
     customTreeStats,
+    disconnectCustomNode,
     getCustomNode,
+    removeCustomNode,
     removeCustomSubtree,
     renameCustomNode,
     rerootCustomTree,
     searchCustomTree,
+    setCustomNodePositions,
     starterCustomTree,
     subtreeIds,
     traverseCustomTree,
 } from '../../../trees/general-tree/customTree';
-import { CustomTreeCanvas } from '../CustomTreeCanvas';
+import { CustomTreeCanvas, CustomTreeTool } from '../CustomTreeCanvas';
 import { readCustomTree, writeCustomTree } from '../customTreeStorage';
 
 type RunState =
@@ -55,6 +64,7 @@ type RunState =
     }
     | {
         kind: 'search';
+        method: CustomTraversalOrder;
         target: string;
         found: boolean;
         steps: CustomTreeStep[];
@@ -63,6 +73,15 @@ type RunState =
     };
 
 const PANEL_ID = 'custom-tree-settings';
+
+const SEARCH_METHOD_LABELS: Record<CustomTraversalOrder, string> = {
+    bfs: 'BFS · breadth-first (queue)',
+    dfs: 'DFS · depth-first (stack)',
+    preorder: 'Preorder · node, then children',
+    inorder: 'Inorder (generalized)',
+    postorder: 'Postorder · children, then node',
+    levelorder: 'Level order · same order as BFS',
+};
 
 /**
  * "Build your own" general-tree workspace: no ordering rule, unlimited
@@ -106,7 +125,11 @@ export function CustomTreeWorkspacePage() {
     const [notice, setNotice] = useState<string | null>(null);
     const [searchValue, setSearchValue] = useState('');
     const [searchError, setSearchError] = useState('');
-    const [traversalOrder, setTraversalOrder] = useState<CustomTraversalOrder>('preorder');
+    const [traversalOrder, setTraversalOrder] = useState<CustomTraversalOrder>('bfs');
+    const [searchMethod, setSearchMethod] = useState<CustomTraversalOrder>('bfs');
+    const [tool, setTool] = useState<CustomTreeTool>('move');
+    const [connectFromId, setConnectFromId] = useState<CustomTreeNodeId | null>(null);
+    const [editorError, setEditorError] = useState<string | null>(null);
     const [run, setRun] = useState<RunState | null>(null);
     const [stepIndex, setStepIndex] = useState(-1);
     const [isPlaying, setIsPlaying] = useState(false);
@@ -140,6 +163,8 @@ export function CustomTreeWorkspacePage() {
     };
 
     const applyTree = (next: CustomTreeModel, nextSelectedId: CustomTreeNodeId | null) => {
+        setConnectFromId(null);
+        setEditorError(null);
         setTree(next);
         setPersistenceError(writeCustomTree(next));
         setSelectedNodeId(nextSelectedId);
@@ -255,6 +280,97 @@ export function CustomTreeWorkspacePage() {
         setNotice(`Deleted ${removedCount} node${removedCount === 1 ? '' : 's'} (selected subtrees).`);
     };
 
+    const changeTool = (nextTool: CustomTreeTool) => {
+        setTool(nextTool);
+        setConnectFromId(null);
+        setEditorError(null);
+    };
+
+    /** Smallest positive integer label not already used, for click-placed nodes. */
+    const autoValue = (model: CustomTreeModel): string => {
+        const used = new Set(model.nodes.map((node) => node.value));
+        let candidate = 1;
+        while (used.has(String(candidate))) candidate += 1;
+        return String(candidate);
+    };
+
+    const handleAddNodeAt = (
+        point: { x: number; y: number },
+        positions: ReadonlyMap<CustomTreeNodeId, { x: number; y: number }>,
+    ) => {
+        const value = newValue.trim() || autoValue(tree);
+        const pinned = setCustomNodePositions(tree, positions);
+        const materialised = pinned.ok ? pinned.tree : tree;
+        const result = addFreeNode(materialised, value, point.x, point.y);
+        if (!result.ok) {
+            setEditorError(result.error);
+            return;
+        }
+        setNewValue('');
+        applyTree(result.tree, result.nodeId);
+        setNotice(`Node ${value} placed. Rename it in Node settings, or use Connect to link it as a child.`);
+    };
+
+    const handleMoveNodes = (
+        _moves: Array<{ nodeId: CustomTreeNodeId; x: number; y: number }>,
+        positions: ReadonlyMap<CustomTreeNodeId, { x: number; y: number }>,
+    ) => {
+        const pinned = setCustomNodePositions(tree, positions);
+        if (!pinned.ok) return;
+        setTree(pinned.tree);
+        setPersistenceError(writeCustomTree(pinned.tree));
+    };
+
+    const handleNodeActivate = (nodeId: CustomTreeNodeId) => {
+        const node = getCustomNode(tree, nodeId);
+        if (!node) return;
+        if (tool === 'delete') {
+            const result = removeCustomNode(tree, nodeId);
+            if (!result.ok) {
+                setEditorError(result.error);
+                return;
+            }
+            applyTree(result.tree, result.tree.rootId);
+            setNotice(node.childrenIds.length > 0
+                ? `Deleted ${node.value}. Its ${node.childrenIds.length} child${node.childrenIds.length === 1 ? '' : 'ren'} stayed as separate trees.`
+                : `Deleted ${node.value}.`);
+            return;
+        }
+        if (tool !== 'connect') return;
+        if (!connectFromId) {
+            setConnectFromId(nodeId);
+            handleSelect(nodeId);
+            setEditorError(null);
+            setNotice(`Connect: now click the child of ${node.value}.`);
+            return;
+        }
+        if (connectFromId === nodeId) {
+            setConnectFromId(null);
+            setNotice(null);
+            return;
+        }
+        const parent = getCustomNode(tree, connectFromId);
+        const result = connectCustomNodes(tree, connectFromId, nodeId);
+        setConnectFromId(null);
+        if (!result.ok) {
+            setEditorError(result.error);
+            return;
+        }
+        applyTree(result.tree, nodeId);
+        setNotice(`Linked ${parent?.value ?? ''} → ${node.value}.`);
+    };
+
+    const handleDisconnect = (childId: CustomTreeNodeId) => {
+        const child = getCustomNode(tree, childId);
+        const result = disconnectCustomNode(tree, childId);
+        if (!result.ok) {
+            setEditorError(result.error);
+            return;
+        }
+        applyTree(result.tree, childId);
+        setNotice(`${child?.value ?? 'Node'} detached — it is its own tree now.`);
+    };
+
     const startRun = (nextRun: RunState) => {
         setRun(nextRun);
         setStepIndex(nextRun.steps.length > 0 ? 0 : -1);
@@ -269,10 +385,11 @@ export function CustomTreeWorkspacePage() {
             setSearchError('Enter a value to search for.');
             return;
         }
-        const result = searchCustomTree(tree, searchValue);
+        const result = searchCustomTree(tree, searchValue, searchMethod);
         setSearchError('');
         startRun({
             kind: 'search',
+            method: searchMethod,
             target: result.target,
             found: result.found,
             steps: result.steps,
@@ -300,7 +417,7 @@ export function CustomTreeWorkspacePage() {
         <div className="tf-app-shell text-text-primary">
             <SeoHead
                 title="Build Your Own Tree Workspace | TreeForge"
-                description="Build a free-form general tree with unlimited children, then run preorder, generalized inorder, postorder, level-order traversals and level-order search step by step."
+                description="Build a free-form general tree on the canvas like a graph — click to place nodes, drag them, connect parent to child — then run BFS, DFS, and classic traversals and search by your chosen method, step by step."
                 path="/workspace/custom"
             />
             {persistenceError && (
@@ -343,9 +460,14 @@ export function CustomTreeWorkspacePage() {
                     resize={settingsPanel.resize}
                 >
                     <p className="flex shrink-0 items-center gap-2 px-1 font-mono text-[11px] text-text-muted" title="Saved on this device">
-                        {stats.nodeCount} nodes · {stats.levels} levels · {stats.leafCount} leaves
+                        {stats.nodeCount} nodes · {stats.treeCount} tree{stats.treeCount === 1 ? '' : 's'} · {stats.levels} levels · {stats.leafCount} leaves
                     </p>
                     <SettingsSection icon={Shapes} title="Build" name="custom-settings" defaultOpen>
+                        <p className="mb-2 text-[13px] leading-5 text-text-muted">
+                            Free build, like the graph: the Add node tool drops a node where you
+                            click, Connect links parent → child, drag moves nodes. Unconnected
+                            nodes form a forest — runs cover every tree. Or add a child below:
+                        </p>
                         <form onSubmit={handleAdd}>
                             <label htmlFor="custom-new-value" className="sr-only">New node value</label>
                             <input
@@ -406,7 +528,9 @@ export function CustomTreeWorkspacePage() {
                             <>
                                 <p className="wrap-break-word font-mono text-3xl tracking-tight">{selectedNode.value}</p>
                                 <p className="mt-1 text-sm text-text-secondary">
-                                    {selectedNode.id === tree.rootId ? 'Root node' : 'Selected node'}
+                                    {selectedNode.parentId
+                                        ? `Child of ${getCustomNode(tree, selectedNode.parentId)?.value ?? '—'}`
+                                        : selectedNode.id === tree.rootId ? 'Root node' : 'Root of its own tree'}
                                     {' · '}depth {selectedDepth} · {selectedNode.childrenIds.length} children
                                     {' · '}subtree of {selectedSubtreeSize}
                                 </p>
@@ -435,6 +559,11 @@ export function CustomTreeWorkspacePage() {
                                         <button type="button" onClick={handleMakeRoot} disabled={selectedNode.id === tree.rootId} aria-label="Make this the root" title="Make this the root" className="tf-icon-btn disabled:opacity-40">
                                             <Crown aria-hidden="true" size={16} />
                                         </button>
+                                        {selectedNode.parentId && (
+                                            <button type="button" onClick={() => handleDisconnect(selectedNode.id)} aria-label="Detach from parent" title="Detach from parent" className="tf-icon-btn">
+                                                <Unlink aria-hidden="true" size={16} />
+                                            </button>
+                                        )}
                                         <button type="button" onClick={handleDelete} aria-label="Delete node and subtree" title="Delete node and subtree" className="tf-icon-btn hover:!text-error">
                                             <Trash2 aria-hidden="true" size={16} />
                                         </button>
@@ -447,6 +576,17 @@ export function CustomTreeWorkspacePage() {
                     </SettingsSection>
 
                     <SettingsSection icon={Search} title="Search" name="custom-settings">
+                        <label htmlFor="custom-search-method" className="sr-only">Choose search method</label>
+                        <select
+                            id="custom-search-method"
+                            value={searchMethod}
+                            onChange={(event) => setSearchMethod(event.target.value as CustomTraversalOrder)}
+                            className="tf-select mb-2"
+                        >
+                            {(Object.keys(SEARCH_METHOD_LABELS) as CustomTraversalOrder[]).map((method) => (
+                                <option key={method} value={method}>{SEARCH_METHOD_LABELS[method]}</option>
+                            ))}
+                        </select>
                         <form onSubmit={handleSearch}>
                             <label htmlFor="custom-search-value" className="sr-only">Value to find</label>
                             <input
@@ -465,7 +605,7 @@ export function CustomTreeWorkspacePage() {
                             {searchError && (
                                 <p id="custom-search-error" role="alert" className="mt-2 text-sm text-error">{searchError}</p>
                             )}
-                            <button type="submit" disabled={!tree.rootId} aria-label="Run search" title="Level-order search" className="tf-button tf-button-primary mt-2 min-h-10 w-full disabled:opacity-50">
+                            <button type="submit" disabled={!tree.rootId} aria-label="Run search" title="Search by the chosen method" className="tf-button tf-button-primary mt-2 min-h-10 w-full disabled:opacity-50">
                                 <Search aria-hidden="true" size={15} /> Search
                             </button>
                         </form>
@@ -507,9 +647,15 @@ export function CustomTreeWorkspacePage() {
                         <span className="tf-toolbar-words"><span className="min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted">
                             {run
                                 ? run.kind === 'search'
-                                    ? 'SEARCH / LEVEL ORDER'
+                                    ? `SEARCH / ${run.method.toUpperCase()}`
                                     : `${run.order} traversal`
-                                : 'unlimited children'}
+                                : tool === 'add-node'
+                                    ? 'click to place a node'
+                                    : tool === 'connect'
+                                        ? connectFromId ? 'click the child node' : 'click the parent node'
+                                        : tool === 'delete'
+                                            ? 'click a node or link to delete'
+                                            : 'unlimited children'}
                         </span></span>
                     </div>
 
@@ -522,10 +668,49 @@ export function CustomTreeWorkspacePage() {
                         />
                     </div>
 
+                    <div className="tf-float tf-vtoolbar" role="group" aria-label="Canvas editor tools">
+                        {([
+                            ['move', 'Move / select (V)', MousePointer2],
+                            ['pan', 'Pan canvas (H)', Hand],
+                            ['add-node', 'Add node — click the canvas to place it', Plus],
+                            ['connect', 'Connect parent to child', Spline],
+                            ['delete', 'Delete node or detach link', Trash2],
+                        ] as const).map(([id, label, Icon]) => (
+                            <button
+                                key={id}
+                                type="button"
+                                data-tip={label}
+                                data-tip-pos="right"
+                                aria-label={label}
+                                aria-pressed={tool === id}
+                                onClick={() => changeTool(id)}
+                                className="tf-tip tf-tool-btn"
+                            >
+                                <Icon aria-hidden="true" size={17} />
+                            </button>
+                        ))}
+                    </div>
+                    {editorError && (
+                        <p
+                            role="alert"
+                            className="tf-float absolute left-1/2 top-16 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 px-3 py-2 text-center text-[13px] text-error"
+                        >
+                            {editorError}
+                        </p>
+                    )}
+
                     <div className="absolute inset-0">
                         <div className="relative h-full w-full overflow-hidden">
                             <CustomTreeCanvas
                                 tree={tree}
+                                tool={tool}
+                                connectFromId={connectFromId}
+                                onToolChange={changeTool}
+                                onAddNodeAt={handleAddNodeAt}
+                                onMoveNodes={handleMoveNodes}
+                                onNodeActivate={handleNodeActivate}
+                                onDisconnect={handleDisconnect}
+                                onBackgroundActivate={() => setConnectFromId(null)}
                                 selectedNodeId={selectedNodeId}
                                 selectedNodeIds={selectedNodeIds}
                                 activeNodeId={currentStep?.nodeId ?? null}
@@ -601,6 +786,20 @@ export function CustomTreeWorkspacePage() {
                                         ))}
                                     </ol>
                                 </div>
+                                {currentStep?.frontier && (
+                                    <div className="mt-3">
+                                        <p className="tf-eyebrow">{currentStep.frontierKind === 'stack' ? 'STACK' : 'QUEUE'}</p>
+                                        {currentStep.frontier.length > 0 ? (
+                                            <ol aria-label={currentStep.frontierKind === 'stack' ? 'Stack' : 'Queue'} className="mt-2 flex flex-wrap items-center gap-2">
+                                                {currentStep.frontier.map((value, index) => (
+                                                    <li key={`${value}-${index}`} className="tf-chip">{value}</li>
+                                                ))}
+                                            </ol>
+                                        ) : (
+                                            <p className="mt-2 font-mono text-sm text-text-muted">empty</p>
+                                        )}
+                                    </div>
+                                )}
                                 {runFinished && run.kind === 'traversal' && (
                                     <div className="mt-3" role="status">
                                         <p className="tf-eyebrow">TRAVERSAL RESULT</p>
@@ -616,7 +815,7 @@ export function CustomTreeWorkspacePage() {
                                             {run.found ? `Found ${run.target}` : `${run.target} is not in this tree`}
                                         </p>
                                         <p className="mt-2 text-sm text-text-secondary">
-                                            {run.comparisons} comparison{run.comparisons === 1 ? '' : 's'} in level order:
+                                            {run.comparisons} comparison{run.comparisons === 1 ? '' : 's'} via {SEARCH_METHOD_LABELS[run.method]}:
                                             {' '}{run.visitedValues.join(' → ')}
                                         </p>
                                     </div>

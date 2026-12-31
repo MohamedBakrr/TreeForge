@@ -4,6 +4,7 @@ import {
     CustomTreeModel,
     CustomTreeNodeId,
     getCustomNode,
+    rootsOf,
 } from '../../trees/general-tree/customTree';
 import { calculateGeneralTreeLayout } from '../../visualization/layout/general-tree-layout';
 import {
@@ -13,6 +14,7 @@ import {
 } from '../../visualization/canvasViewport';
 import {
     CanvasControls,
+    CanvasLegend,
     DotBackground,
     MarqueeRect,
     SelectionBar,
@@ -29,8 +31,13 @@ import {
     toggleSelection,
 } from '../../visualization/selectionGeometry';
 
+/** Free-builder tools, mirroring the graph editor rail. */
+export type CustomTreeTool = 'move' | 'pan' | 'add-node' | 'connect' | 'delete';
+
 export interface CustomTreeCanvasProps {
     tree: CustomTreeModel;
+    tool: CustomTreeTool;
+    connectFromId: CustomTreeNodeId | null;
     selectedNodeId: CustomTreeNodeId | null;
     /** Multi-selection (marquee / Shift+click). Controlled when provided. */
     selectedNodeIds?: ReadonlySet<CustomTreeNodeId>;
@@ -40,6 +47,24 @@ export interface CustomTreeCanvasProps {
     onSelectionChange?: (selectedIds: Set<CustomTreeNodeId>, primaryId: CustomTreeNodeId | null) => void;
     /** Bulk delete; the page removes topmost selected subtrees in order. */
     onDeleteSelected?: () => void;
+    onToolChange: (tool: CustomTreeTool) => void;
+    /**
+     * Add-node tool click on empty canvas. `positions` is every node's
+     * current on-screen position, so the page can materialise the tidy
+     * layout into the model before the structure changes under it.
+     */
+    onAddNodeAt: (point: Point, positions: ReadonlyMap<CustomTreeNodeId, Point>) => void;
+    /** Drag / arrow-key move commit, with the full position snapshot. */
+    onMoveNodes: (
+        moves: Array<{ nodeId: CustomTreeNodeId; x: number; y: number }>,
+        positions: ReadonlyMap<CustomTreeNodeId, Point>,
+    ) => void;
+    /** Node click in connect / delete tools; the page owns the rules. */
+    onNodeActivate: (nodeId: CustomTreeNodeId) => void;
+    /** Delete-tool click on a parent→child link: detach the child. */
+    onDisconnect: (childId: CustomTreeNodeId) => void;
+    /** Empty-canvas click in connect / delete tools, or Escape. */
+    onBackgroundActivate: () => void;
 }
 
 type Gesture =
@@ -57,19 +82,23 @@ type Gesture =
         kind: 'node';
         pointerId: number;
         startClient: Point;
-        startOffsets: Map<CustomTreeNodeId, Point>;
+        startPositions: Map<CustomTreeNodeId, Point>;
+        moved: boolean;
     };
 
 /**
- * SVG canvas for the free-form general tree: tidy n-ary layout, click /
- * Shift+click / marquee multi-selection, drag nodes to rearrange them
- * visually (a selected group moves together; offsets are view-only and
- * never change the tree structure), V select / H or Space pan, wheel +
- * pinch zoom around the cursor, dot grid tracking the camera. Node pills
- * widen with their label so text values stay readable.
+ * SVG canvas for the free-form general tree, built like the graph editor:
+ * add-node clicks drop a node where you click, drag moves nodes freely
+ * (positions persist in the model), connect clicks link parent → child,
+ * delete clicks remove a node or detach a link. Nodes without a stored
+ * position (starter / older saves) fall back to a tidy forest layout.
+ * Marquee + Shift selection, V/H/Space tools, wheel + pinch zoom around
+ * the cursor, and the Miro-style dot grid all match the other workspaces.
  */
 export function CustomTreeCanvas({
     tree,
+    tool,
+    connectFromId,
     selectedNodeId,
     selectedNodeIds,
     activeNodeId,
@@ -77,13 +106,20 @@ export function CustomTreeCanvas({
     onNodeSelect,
     onSelectionChange,
     onDeleteSelected,
+    onToolChange,
+    onAddNodeAt,
+    onMoveNodes,
+    onNodeActivate,
+    onDisconnect,
+    onBackgroundActivate,
 }: CustomTreeCanvasProps) {
     const gestureRef = useRef<Gesture | null>(null);
     const handledClickRef = useRef<{ nodeId: CustomTreeNodeId; time: number } | null>(null);
     const [internalSelection, setInternalSelection] = useState<Set<CustomTreeNodeId>>(() => new Set());
-    const [nodeOffsets, setNodeOffsets] = useState<Map<CustomTreeNodeId, Point>>(() => new Map());
+    const [dragPositions, setDragPositions] = useState<Map<CustomTreeNodeId, Point>>(() => new Map());
     const [marqueeRect, setMarqueeRect] = useState<Rect | null>(null);
     const [isDragging, setIsDragging] = useState(false);
+    const [cursorWorld, setCursorWorld] = useState<Point | null>(null);
 
     const selection = useMemo(
         () => pruneSelection(
@@ -93,22 +129,54 @@ export function CustomTreeCanvas({
         [selectedNodeIds, internalSelection, tree],
     );
 
-    const layout = useMemo(() => {
-        if (!tree.rootId) return null;
+    const roots = useMemo(() => rootsOf(tree), [tree]);
+
+    /**
+     * Current position of every node: the stored free position when the
+     * user placed/dragged it, otherwise its tidy-layout slot. Forest
+     * components are laid out side by side in root order.
+     */
+    const positions = useMemo(() => {
         const childrenById = new Map<string, readonly string[]>(
             tree.nodes.map((node) => [node.id, node.childrenIds] as const),
         );
-        return calculateGeneralTreeLayout(tree.rootId, childrenById, {
-            horizontalGap: 112,
-            rowHeight: 108,
-            padding: 56,
-        });
-    }, [tree]);
+        const tidy = new Map<CustomTreeNodeId, Point>();
+        let offsetX = 0;
+        for (const rootId of roots) {
+            const layout = calculateGeneralTreeLayout(rootId, childrenById, {
+                horizontalGap: 112,
+                rowHeight: 108,
+                padding: 56,
+            });
+            for (const [nodeId, position] of layout.positions) {
+                tidy.set(nodeId, { x: position.x + offsetX, y: position.y });
+            }
+            offsetX += layout.width + 72;
+        }
+        const result = new Map<CustomTreeNodeId, Point>();
+        for (const node of tree.nodes) {
+            const stored = node.x !== undefined && node.y !== undefined
+                ? { x: node.x, y: node.y }
+                : null;
+            const base = stored ?? tidy.get(node.id) ?? { x: 120, y: 120 };
+            result.set(node.id, dragPositions.get(node.id) ?? base);
+        }
+        return result;
+    }, [tree, roots, dragPositions]);
+
+    const selectableNodes = tree.nodes.flatMap((node) => {
+        const position = positions.get(node.id);
+        if (!position) return [];
+        const display = node.value.length > 12 ? `${node.value.slice(0, 11)}…` : node.value;
+        const pillWidth = Math.max(48, display.length * 8.5 + 24);
+        return [{ id: node.id, x: position.x, y: position.y, radiusX: pillWidth / 2, radiusY: 20 }];
+    });
+    const fitBounds = selectableNodes.length > 0
+        ? boundsOfNodes(selectableNodes, 56)
+        : { x: 0, y: 0, width: 800, height: 600 };
 
     const viewport = useCanvasViewport({
-        bounds: layout
-            ? { x: 0, y: 0, width: layout.width, height: layout.height }
-            : { x: 0, y: 0, width: 800, height: 600 },
+        bounds: fitBounds,
         autoFit: true,
         maxFitZoom: 2,
     });
@@ -123,9 +191,15 @@ export function CustomTreeCanvas({
         }
     };
 
-    const { tool, setTool, effectiveTool } = useCanvasTool({
-        onEscape: () => emitSelection(new Set(), null),
+    const { spaceHeld } = useCanvasTool({
+        tool: tool === 'pan' ? 'pan' : 'select',
+        onToolChange: (next) => onToolChange(next === 'pan' ? 'pan' : 'move'),
+        onEscape: () => {
+            emitSelection(new Set(), null);
+            onBackgroundActivate();
+        },
     });
+    const panGestureActive = tool === 'pan' || spaceHeld;
 
     useEffect(() => {
         if (!onDeleteSelected) return;
@@ -138,54 +212,6 @@ export function CustomTreeCanvas({
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [onDeleteSelected, selection]);
-
-    // Visual offsets never point at deleted nodes.
-    useEffect(() => {
-        const existing = new Set(tree.nodes.map((node) => node.id));
-        setNodeOffsets((current) => {
-            const next = new Map(current);
-            let changed = false;
-            for (const nodeId of next.keys()) {
-                if (!existing.has(nodeId)) {
-                    next.delete(nodeId);
-                    changed = true;
-                }
-            }
-            return changed ? next : current;
-        });
-    }, [tree]);
-
-    if (!tree.rootId || !layout) {
-        return (
-            <div ref={containerRef} className="absolute inset-0">
-                <DotBackground transform={transform} />
-                <div className="relative flex h-full min-h-65 items-center justify-center px-6 text-center">
-                    <div>
-                        <p className="font-display text-xl text-text-primary">The tree is empty.</p>
-                        <p className="mt-2 text-sm text-text-secondary">
-                            Add a root value in Settings, or restore the starter tree.
-                        </p>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    const positionOf = (nodeId: CustomTreeNodeId): Point | null => {
-        const base = layout.positions.get(nodeId);
-        if (!base) return null;
-        const offset = nodeOffsets.get(nodeId) ?? { x: 0, y: 0 };
-        return { x: base.x + offset.x, y: base.y + offset.y };
-    };
-
-    const selectableNodes = tree.nodes.flatMap((node) => {
-        const position = positionOf(node.id);
-        if (!position) return [];
-        const display = node.value.length > 12 ? `${node.value.slice(0, 11)}…` : node.value;
-        const pillWidth = Math.max(48, display.length * 8.5 + 24);
-        return [{ id: node.id, x: position.x, y: position.y, radiusX: pillWidth / 2, radiusY: 20 }];
-    });
-    const fitBounds = boundsOfNodes(selectableNodes, 56);
 
     const startPan = (event: React.PointerEvent) => {
         gestureRef.current = {
@@ -211,18 +237,39 @@ export function CustomTreeCanvas({
         return next;
     };
 
+    const commitMoves = (finalPositions: Map<CustomTreeNodeId, Point>) => {
+        const snapshot = new Map(positions);
+        for (const [nodeId, point] of finalPositions) snapshot.set(nodeId, point);
+        onMoveNodes(
+            Array.from(finalPositions.entries()).map(([nodeId, point]) => ({
+                nodeId,
+                x: Math.round(point.x),
+                y: Math.round(point.y),
+            })),
+            snapshot,
+        );
+    };
+
+    const connectFromPosition = connectFromId ? positions.get(connectFromId) : undefined;
+
     return (
         <div ref={containerRef} className="absolute inset-0 overflow-hidden">
             <DotBackground transform={transform} />
             <svg
-                aria-label="Your general tree. Select a node to edit it or add children."
+                aria-label="Your general tree. Use the editor tools to add, connect, move, or delete nodes."
                 role="group"
                 className="absolute inset-0 h-full w-full"
                 preserveAspectRatio="none"
                 viewBox={viewBox}
                 style={{
                     touchAction: 'none',
-                    cursor: effectiveTool === 'pan' ? (isDragging ? 'grabbing' : 'grab') : 'default',
+                    cursor: panGestureActive
+                        ? (isDragging ? 'grabbing' : 'grab')
+                        : tool === 'add-node'
+                            ? 'copy'
+                            : tool === 'connect' || tool === 'delete'
+                                ? 'pointer'
+                                : 'default',
                 }}
                 onPointerDownCapture={(event) => {
                     if (viewport.handlePinchPointerDown(event)) {
@@ -241,7 +288,7 @@ export function CustomTreeCanvas({
                 onPointerDown={(event) => {
                     if (viewport.pinchActiveRef.current) return;
                     if ((event.target as Element).closest('[role="button"]')) return;
-                    if (event.button === 1 || (event.button === 0 && effectiveTool === 'pan')) {
+                    if (event.button === 1 || (event.button === 0 && panGestureActive)) {
                         event.preventDefault();
                         startPan(event);
                         return;
@@ -249,6 +296,17 @@ export function CustomTreeCanvas({
                     if (event.button !== 0) return;
                     const startWorld = viewport.worldPoint(event.clientX, event.clientY);
                     if (!startWorld) return;
+                    if (tool === 'add-node') {
+                        onAddNodeAt(
+                            { x: Math.round(startWorld.x), y: Math.round(startWorld.y) },
+                            positions,
+                        );
+                        return;
+                    }
+                    if (tool === 'connect' || tool === 'delete') {
+                        onBackgroundActivate();
+                        return;
+                    }
                     gestureRef.current = {
                         kind: 'marquee',
                         pointerId: event.pointerId,
@@ -261,6 +319,9 @@ export function CustomTreeCanvas({
                     event.currentTarget.setPointerCapture?.(event.pointerId);
                 }}
                 onPointerMove={(event) => {
+                    if (connectFromId) {
+                        setCursorWorld(viewport.worldPoint(event.clientX, event.clientY));
+                    }
                     if (viewport.pinchActiveRef.current) return;
                     const gesture = gestureRef.current;
                     if (!gesture || gesture.pointerId !== event.pointerId) return;
@@ -292,20 +353,20 @@ export function CustomTreeCanvas({
                         return;
                     }
 
+                    if (!gesture.moved
+                        && !isDragDistance(gesture.startClient, { x: event.clientX, y: event.clientY })) {
+                        return;
+                    }
+                    gesture.moved = true;
                     const delta = {
                         x: (event.clientX - gesture.startClient.x) / transform.zoom,
                         y: (event.clientY - gesture.startClient.y) / transform.zoom,
                     };
-                    setNodeOffsets((current) => {
-                        const next = new Map(current);
-                        for (const [nodeId, startOffset] of gesture.startOffsets) {
-                            next.set(nodeId, {
-                                x: startOffset.x + delta.x,
-                                y: startOffset.y + delta.y,
-                            });
-                        }
-                        return next;
-                    });
+                    const next = new Map<CustomTreeNodeId, Point>();
+                    for (const [nodeId, start] of gesture.startPositions) {
+                        next.set(nodeId, { x: start.x + delta.x, y: start.y + delta.y });
+                    }
+                    setDragPositions(next);
                 }}
                 onPointerUp={(event) => {
                     const gesture = gestureRef.current;
@@ -318,49 +379,101 @@ export function CustomTreeCanvas({
                             emitSelection(new Set(), null);
                         }
                     }
+                    if (gesture.kind === 'node' && gesture.moved) {
+                        commitMoves(new Map(dragPositions));
+                        setDragPositions(new Map());
+                    }
                 }}
                 onPointerCancel={() => {
                     gestureRef.current = null;
                     setMarqueeRect(null);
+                    setDragPositions(new Map());
                     setIsDragging(false);
                 }}
             >
-                <title>General tree diagram. Drag empty space to marquee-select; H or Space drags to pan.</title>
-                <g aria-hidden="true">
+                <title>General tree diagram. Add, connect, move, and delete nodes with the editor tools; H or Space drags to pan.</title>
+                <g>
                     {tree.nodes.flatMap((node) => {
-                        const from = positionOf(node.id);
+                        const from = positions.get(node.id);
                         if (!from) return [];
                         return node.childrenIds.flatMap((childId) => {
-                            const to = positionOf(childId);
+                            const to = positions.get(childId);
                             if (!to) return [];
                             const isActiveEdge = activeNodeId === childId || visitedNodeIds?.has(childId);
+                            const child = getCustomNode(tree, childId);
                             return [(
-                                <line
-                                    key={`${node.id}-${childId}`}
-                                    x1={from.x}
-                                    y1={from.y + 20}
-                                    x2={to.x}
-                                    y2={to.y - 20}
-                                    stroke={isActiveEdge ? '#c4ff68' : '#737871'}
-                                    strokeOpacity={isActiveEdge ? 0.9 : 0.82}
-                                    strokeWidth={isActiveEdge ? 2 : 1.5}
-                                />
+                                <g key={`${node.id}-${childId}`}>
+                                    <line
+                                        x1={from.x}
+                                        y1={from.y + 20}
+                                        x2={to.x}
+                                        y2={to.y - 20}
+                                        stroke={isActiveEdge ? '#c4ff68' : '#737871'}
+                                        strokeOpacity={isActiveEdge ? 0.9 : 0.82}
+                                        strokeWidth={isActiveEdge ? 2 : 1.5}
+                                        pointerEvents="none"
+                                    />
+                                    {tool === 'delete' && (
+                                        <line
+                                            x1={from.x}
+                                            y1={from.y + 20}
+                                            x2={to.x}
+                                            y2={to.y - 20}
+                                            stroke="transparent"
+                                            strokeWidth={16}
+                                            role="button"
+                                            tabIndex={0}
+                                            aria-label={`Detach ${child?.value ?? 'node'} from ${node.value}`}
+                                            className="cursor-pointer outline-none"
+                                            onPointerDown={(event) => {
+                                                event.stopPropagation();
+                                                handledClickRef.current = { nodeId: childId, time: Date.now() };
+                                                onDisconnect(childId);
+                                            }}
+                                            onKeyDown={(event) => {
+                                                if (event.key === 'Enter' || event.key === ' ') {
+                                                    event.preventDefault();
+                                                    onDisconnect(childId);
+                                                }
+                                            }}
+                                        >
+                                            <title>{`Detach ${child?.value ?? ''} from ${node.value}`}</title>
+                                        </line>
+                                    )}
+                                </g>
                             )];
                         });
                     })}
                 </g>
 
+                {connectFromPosition && cursorWorld && (
+                    <line
+                        x1={connectFromPosition.x}
+                        y1={connectFromPosition.y}
+                        x2={cursorWorld.x}
+                        y2={cursorWorld.y}
+                        stroke="#6ee7d8"
+                        strokeWidth={1.5}
+                        strokeDasharray="5 4"
+                        pointerEvents="none"
+                    />
+                )}
+
                 {tree.nodes.map((node) => {
-                    const position = positionOf(node.id);
+                    const position = positions.get(node.id);
                     if (!position) return null;
-                    const isRoot = node.id === tree.rootId;
+                    const isRoot = node.parentId === null;
+                    const isMainRoot = node.id === tree.rootId;
                     const isPrimary = node.id === selectedNodeId;
                     const isSelected = selection.has(node.id) || isPrimary;
+                    const isConnectFrom = node.id === connectFromId;
                     const isActive = node.id === activeNodeId;
                     const isVisited = visitedNodeIds?.has(node.id) ?? false;
                     const display = node.value.length > 12 ? `${node.value.slice(0, 11)}…` : node.value;
                     const pillWidth = Math.max(48, display.length * 8.5 + 24);
-                    const stroke = isActive || isSelected ? '#c4ff68' : isVisited ? '#8ab4ff' : '#737871';
+                    const stroke = isConnectFrom
+                        ? '#6ee7d8'
+                        : isActive || isSelected ? '#c4ff68' : isVisited ? '#8ab4ff' : '#737871';
                     const fill = isActive ? '#c4ff68' : isSelected ? '#20251a' : isVisited ? '#17202a' : '#171918';
                     return (
                         <g
@@ -374,11 +487,15 @@ export function CustomTreeCanvas({
                             onClick={(event) => {
                                 const handled = handledClickRef.current;
                                 if (handled?.nodeId === node.id && Date.now() - handled.time < 600) return;
+                                if (tool === 'connect' || tool === 'delete') {
+                                    onNodeActivate(node.id);
+                                    return;
+                                }
                                 selectNode(node.id, event.shiftKey);
                             }}
                             onPointerDown={(event) => {
                                 if (viewport.pinchActiveRef.current) return;
-                                if (event.button === 1 || (event.button === 0 && effectiveTool === 'pan')) {
+                                if (event.button === 1 || (event.button === 0 && panGestureActive)) {
                                     event.preventDefault();
                                     event.stopPropagation();
                                     startPan(event);
@@ -387,6 +504,11 @@ export function CustomTreeCanvas({
                                 if (event.button !== 0) return;
                                 event.stopPropagation();
                                 handledClickRef.current = { nodeId: node.id, time: Date.now() };
+                                if (tool === 'connect' || tool === 'delete') {
+                                    onNodeActivate(node.id);
+                                    return;
+                                }
+                                if (tool === 'add-node') return;
                                 if (selection.has(node.id) && !event.shiftKey && selectedNodeId !== node.id) {
                                     emitSelection(new Set(selection), node.id);
                                 }
@@ -394,15 +516,17 @@ export function CustomTreeCanvas({
                                     ? selection
                                     : selectNode(node.id, event.shiftKey);
                                 if (!nextSelection.has(node.id)) return;
-                                const startOffsets = new Map<CustomTreeNodeId, Point>();
+                                const startPositions = new Map<CustomTreeNodeId, Point>();
                                 for (const id of nextSelection) {
-                                    startOffsets.set(id, nodeOffsets.get(id) ?? { x: 0, y: 0 });
+                                    const start = positions.get(id);
+                                    if (start) startPositions.set(id, start);
                                 }
                                 gestureRef.current = {
                                     kind: 'node',
                                     pointerId: event.pointerId,
                                     startClient: { x: event.clientX, y: event.clientY },
-                                    startOffsets,
+                                    startPositions,
+                                    moved: false,
                                 };
                                 event.currentTarget.setPointerCapture?.(event.pointerId);
                                 setIsDragging(true);
@@ -410,8 +534,9 @@ export function CustomTreeCanvas({
                             onKeyDown={(event) => {
                                 if (event.key === 'Enter' || event.key === ' ') {
                                     event.preventDefault();
-                                    selectNode(node.id, event.shiftKey);
-                                } else if (event.key.startsWith('Arrow')) {
+                                    if (tool === 'connect' || tool === 'delete') onNodeActivate(node.id);
+                                    else selectNode(node.id, event.shiftKey);
+                                } else if (event.key.startsWith('Arrow') && tool === 'move') {
                                     event.preventDefault();
                                     const step = event.shiftKey ? 20 : 8;
                                     const movements: Record<string, Point> = {
@@ -423,23 +548,26 @@ export function CustomTreeCanvas({
                                     const movement = movements[event.key];
                                     if (!movement) return;
                                     const movingIds = selection.has(node.id) ? Array.from(selection) : [node.id];
-                                    setNodeOffsets((current) => {
-                                        const next = new Map(current);
-                                        for (const id of movingIds) {
-                                            const offset = next.get(id) ?? { x: 0, y: 0 };
-                                            next.set(id, { x: offset.x + movement.x, y: offset.y + movement.y });
+                                    const finalPositions = new Map<CustomTreeNodeId, Point>();
+                                    for (const id of movingIds) {
+                                        const start = positions.get(id);
+                                        if (start) {
+                                            finalPositions.set(id, {
+                                                x: start.x + movement.x,
+                                                y: start.y + movement.y,
+                                            });
                                         }
-                                        return next;
-                                    });
+                                    }
+                                    commitMoves(finalPositions);
                                 }
                             }}
                         >
-                            <title>{getCustomNode(tree, node.id)?.value}</title>
+                            <title>{node.value}</title>
                             {isRoot && (
                                 <text
                                     y={-30}
                                     textAnchor="middle"
-                                    fill="#c4ff68"
+                                    fill={isMainRoot ? '#c4ff68' : '#6ee7d8'}
                                     fontFamily="ui-monospace, monospace"
                                     fontSize="9"
                                     letterSpacing="2"
@@ -447,7 +575,7 @@ export function CustomTreeCanvas({
                                     ROOT
                                 </text>
                             )}
-                            {isSelected && (
+                            {(isSelected || isConnectFrom) && (
                                 <rect
                                     x={-pillWidth / 2 - 6}
                                     y={-26}
@@ -456,8 +584,8 @@ export function CustomTreeCanvas({
                                     rx={26}
                                     fill="none"
                                     stroke="#6ee7d8"
-                                    strokeWidth={isPrimary ? 2.5 : 2}
-                                    strokeDasharray={isPrimary ? undefined : '4 3'}
+                                    strokeWidth={isPrimary || isConnectFrom ? 2.5 : 2}
+                                    strokeDasharray={isPrimary || isConnectFrom ? undefined : '4 3'}
                                     pointerEvents="none"
                                 />
                             )}
@@ -469,7 +597,7 @@ export function CustomTreeCanvas({
                                 rx={20}
                                 fill={fill}
                                 stroke={stroke}
-                                strokeWidth={isActive || isSelected ? 2.5 : 1.5}
+                                strokeWidth={isActive || isSelected || isConnectFrom ? 2.5 : 1.5}
                             />
                             <text
                                 textAnchor="middle"
@@ -488,6 +616,17 @@ export function CustomTreeCanvas({
 
                 {marqueeRect && <MarqueeRect rect={marqueeRect} />}
             </svg>
+            {tree.nodes.length === 0 && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
+                    <div>
+                        <p className="font-display text-xl text-text-primary">The tree is empty.</p>
+                        <p className="mt-2 text-sm text-text-secondary">
+                            Pick the Add node tool and click anywhere to drop your first node,
+                            or add a root in Settings.
+                        </p>
+                    </div>
+                </div>
+            )}
             <SelectionBar count={selection.size} onClear={() => emitSelection(new Set(), null)}>
                 {onDeleteSelected && (
                     <button
@@ -501,7 +640,14 @@ export function CustomTreeCanvas({
                     </button>
                 )}
             </SelectionBar>
-            <CanvasControls zoom={transform.zoom} onZoomStep={zoomStep} onFit={() => fit(fitBounds)} onCenter={() => center(fitBounds)} tool={tool} onToolChange={setTool} />
+            <CanvasLegend text="Add node drops a node where you click · Connect links parent → child · unconnected nodes form a forest and still run" />
+            <CanvasControls
+                zoom={transform.zoom}
+                onZoomStep={zoomStep}
+                onFit={() => fit(fitBounds)}
+                onCenter={() => center(fitBounds)}
+                showTools={false}
+            />
         </div>
     );
 }

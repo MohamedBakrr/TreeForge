@@ -28,7 +28,7 @@ describe('CustomTreeWorkspacePage', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Build your own tree' })).toBeTruthy();
         // Starter root 10 already has three children (5, 20, 35).
         expect(screen.getByRole('button', { name: 'Select node 10 (root)' })).toBeTruthy();
-        expect(screen.getByText(/7 nodes · 3 levels/)).toBeTruthy();
+        expect(screen.getByText(/7 nodes · 1 tree · 3 levels/)).toBeTruthy();
 
         fireEvent.change(screen.getByLabelText('New node value'), { target: { value: 'hello' } });
         fireEvent.click(screen.getByRole('button', { name: 'Add child to 10' }));
@@ -91,7 +91,7 @@ describe('CustomTreeWorkspacePage', () => {
         expect(screen.getByLabelText('Traversal result').textContent).toBe('[10, 5, 20, 35, 2, 7, 15]');
     });
 
-    it('searches in level order and reports the comparisons', () => {
+    it('searches with BFS by default and reports the comparisons', () => {
         renderPage();
         fireEvent.change(screen.getByLabelText('Value to find'), { target: { value: '15' } });
         fireEvent.click(screen.getByRole('button', { name: 'Run search' }));
@@ -104,7 +104,48 @@ describe('CustomTreeWorkspacePage', () => {
             guard += 1;
         }
         expect(screen.getByText('Found 15')).toBeTruthy();
-        expect(screen.getByText(/7 comparisons in level order/)).toBeTruthy();
+        expect(screen.getByText(/7 comparisons via BFS/)).toBeTruthy();
+    });
+
+    it('offers free-builder tools and BFS/DFS traversal and search methods', () => {
+        renderPage();
+        // Graph-style editor rail.
+        expect(screen.getByRole('button', { name: 'Add node — click the canvas to place it' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Connect parent to child' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Delete node or detach link' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Add node — click the canvas to place it' }));
+        expect(screen.getByText('click to place a node')).toBeTruthy();
+
+        // BFS traversal by name, with the queue visible in the output.
+        fireEvent.change(screen.getByLabelText('Choose traversal order'), {
+            target: { value: 'bfs' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Run selected traversal' }));
+        expect(screen.getByRole('list', { name: 'Queue' })).toBeTruthy();
+        let next = screen.getByRole('button', { name: 'Next step' }) as HTMLButtonElement;
+        let guard = 0;
+        while (!next.disabled && guard < 20) {
+            fireEvent.click(next);
+            next = screen.getByRole('button', { name: 'Next step' }) as HTMLButtonElement;
+            guard += 1;
+        }
+        expect(screen.getByLabelText('Traversal result').textContent).toBe('[10, 5, 20, 35, 2, 7, 15]');
+
+        // Search by a chosen method: DFS finds 15 deep in the left branch.
+        fireEvent.change(screen.getByLabelText('Choose search method'), {
+            target: { value: 'dfs' },
+        });
+        fireEvent.change(screen.getByLabelText('Value to find'), { target: { value: '15' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Run search' }));
+        next = screen.getByRole('button', { name: 'Next step' }) as HTMLButtonElement;
+        guard = 0;
+        while (!next.disabled && guard < 20) {
+            fireEvent.click(next);
+            next = screen.getByRole('button', { name: 'Next step' }) as HTMLButtonElement;
+            guard += 1;
+        }
+        expect(screen.getByText('Found 15')).toBeTruthy();
+        expect(screen.getByText(/comparisons via DFS/)).toBeTruthy();
     });
 
     it('hides settings while the output sidebar stays reachable from the canvas', () => {
