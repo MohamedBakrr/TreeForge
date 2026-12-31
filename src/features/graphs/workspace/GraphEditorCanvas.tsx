@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 import { GraphEdgeId, GraphModel, GraphNodeId } from '../../../graphs/core/types';
+import { parseWeightInput } from '../../../graphs/weights';
 import { PlaybackState } from '../../../graphs/playback/playback';
 import {
     isEditableTarget,
@@ -49,6 +50,10 @@ export interface GraphEditorCanvasProps {
     onSelectionChange?: (selectedIds: Set<GraphNodeId>, primaryId: GraphNodeId | null) => void;
     onDeleteSelected?: () => void;
     onToolChange?: (tool: EditorTool) => void;
+    /** Show h=… (or h=?) under every node, e.g. while A* is selected. */
+    showHeuristics?: boolean;
+    onSetEdgeWeight?: (edgeId: GraphEdgeId, weight: number) => void;
+    onSetNodeHeuristic?: (nodeId: GraphNodeId, heuristic: number | undefined) => void;
 }
 
 export const EDITOR_WIDTH = 900;
@@ -107,7 +112,19 @@ export function GraphEditorCanvas({
     onSelectionChange,
     onDeleteSelected,
     onToolChange,
+    showHeuristics = false,
+    onSetEdgeWeight,
+    onSetNodeHeuristic,
 }: GraphEditorCanvasProps) {
+    const [weightEdit, setWeightEdit] = useState<{
+        kind: 'edge' | 'heuristic';
+        id: string;
+        title: string;
+        value: string;
+        error: string | null;
+        x: number;
+        y: number;
+    } | null>(null);
     const gestureRef = useRef<Gesture | null>(null);
     const [internalSelection, setInternalSelection] = useState<Set<GraphNodeId>>(() => new Set());
     const [marqueeRect, setMarqueeRect] = useState<Rect | null>(null);
@@ -151,7 +168,7 @@ export function GraphEditorCanvas({
 
     const nodeById = new Map(model.nodes.map((node) => [node.id, node]));
     const directed = model.direction === 'directed';
-    const showWeights = model.edges.some((edge) => edge.weight !== 1);
+    const showWeights = true; // Edge weights are always visible/editable in the editor.
 
     const pathEdges = new Set<string>();
     if (state.finalPath) {
@@ -162,6 +179,27 @@ export function GraphEditorCanvas({
     }
 
     const clamp = (value: number, max: number) => Math.min(max - NODE_RADIUS - 6, Math.max(NODE_RADIUS + 6, value));
+
+    const openWeightEdit = (kind: 'edge' | 'heuristic', id: string, title: string, value: string, world: Point) => {
+        setWeightEdit({
+            kind, id, title, value, error: null,
+            x: Math.min(Math.max(world.x * transform.zoom + transform.panX, 8), Math.max(8, size.width - 208)),
+            y: Math.min(Math.max(world.y * transform.zoom + transform.panY, 8), Math.max(8, size.height - 150)),
+        });
+    };
+    const commitWeightEdit = () => {
+        if (!weightEdit) return;
+        if (weightEdit.kind === 'heuristic' && weightEdit.value.trim() === '') {
+            onSetNodeHeuristic?.(weightEdit.id, undefined);
+            setWeightEdit(null);
+            return;
+        }
+        const parsed = parseWeightInput(weightEdit.value, weightEdit.kind);
+        if (!parsed.ok) { setWeightEdit({ ...weightEdit, error: parsed.error }); return; }
+        if (weightEdit.kind === 'edge') onSetEdgeWeight?.(weightEdit.id, parsed.value);
+        else onSetNodeHeuristic?.(weightEdit.id, parsed.value);
+        setWeightEdit(null);
+    };
 
     const startPan = (event: PointerEvent) => {
         gestureRef.current = {
@@ -442,6 +480,11 @@ export function GraphEditorCanvas({
                                     if (event.button !== 0) return;
                                     onEdgeActivate(edge.id);
                                 }}
+                                onDoubleClick={(event) => {
+                                    event.stopPropagation();
+                                    onEdgeActivate(edge.id);
+                                    openWeightEdit('edge', edge.id, `Weight ${source.label} ${directed ? '→' : '—'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 });
+                                }}
                             >
                                 <title>{`Edge ${source.label} ${directed ? '→' : '—'} ${target.label}, weight ${edge.weight}`}</title>
                             </line>
@@ -469,8 +512,15 @@ export function GraphEditorCanvas({
                                     stroke="#0a0e0b"
                                     strokeWidth="5"
                                     strokeLinejoin="round"
-                                    pointerEvents="none"
+                                    style={{ cursor: 'pointer' }}
+                                    onPointerDown={(event) => event.stopPropagation()}
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        onEdgeActivate(edge.id);
+                                        openWeightEdit('edge', edge.id, `Weight ${source.label} ${directed ? '→' : '—'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 });
+                                    }}
                                 >
+                                    <title>{`Edit weight of ${source.label} ${directed ? '→' : '—'} ${target.label}`}</title>
                                     {formatMetric(edge.weight)}
                                 </text>
                             )}
@@ -491,6 +541,7 @@ export function GraphEditorCanvas({
                     if (metrics?.g !== undefined) metricParts.push(`g=${formatMetric(metrics.g)}`);
                     else if (metrics?.distance !== undefined) metricParts.push(`g=${formatMetric(metrics.distance)}`);
                     if (node.heuristic !== undefined) metricParts.push(`h=${formatMetric(node.heuristic)}`);
+                    else if (showHeuristics) metricParts.push('h=?');
                     if (metrics?.f !== undefined && metrics.f !== null) metricParts.push(`f=${formatMetric(metrics.f)}`);
 
                     return (
@@ -499,6 +550,11 @@ export function GraphEditorCanvas({
                             data-node-label={node.label}
                             data-status={status ?? 'idle'}
                             onPointerDown={(event) => handleNodePointerDown(event, node.id)}
+                            onDoubleClick={(event) => {
+                                event.stopPropagation();
+                                selectNode(node.id, false);
+                                openWeightEdit('heuristic', node.id, `h(${node.label}) for A*`, node.heuristic === undefined ? '' : String(node.heuristic), { x: node.x, y: node.y });
+                            }}
                             style={{
                                 cursor: panGestureActive || tool === 'move'
                                     ? (isDragging ? 'grabbing' : 'grab')
@@ -637,6 +693,37 @@ export function GraphEditorCanvas({
 
                 {marqueeRect && <MarqueeRect rect={marqueeRect} />}
             </svg>
+            {weightEdit && (
+                <form
+                    className="absolute z-20 w-48 rounded-xl border border-white/15 bg-[#10150f]/95 p-3 shadow-xl backdrop-blur"
+                    style={{ left: weightEdit.x, top: weightEdit.y }}
+                    onSubmit={(event) => { event.preventDefault(); commitWeightEdit(); }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                >
+                    <label className="tf-eyebrow block" htmlFor="tf-weight-edit">{weightEdit.title}</label>
+                    <input
+                        id="tf-weight-edit"
+                        aria-label={weightEdit.title}
+                        className="tf-input mt-2 w-full"
+                        type="number"
+                        step="any"
+                        min={weightEdit.kind === 'heuristic' ? 0 : undefined}
+                        autoFocus
+                        value={weightEdit.value}
+                        placeholder={weightEdit.kind === 'heuristic' ? 'h(n), empty clears' : 'weight'}
+                        onChange={(event) => setWeightEdit({ ...weightEdit, value: event.target.value, error: null })}
+                        onKeyDown={(event) => { if (event.key === 'Escape') setWeightEdit(null); }}
+                    />
+                    {weightEdit.error && <p role="alert" className="mt-1 text-xs text-error">{weightEdit.error}</p>}
+                    {weightEdit.kind === 'edge' && Number(weightEdit.value) < 0 && (
+                        <p className="mt-1 text-xs text-warning">Negative: UCS, Dijkstra and A* will refuse it.</p>
+                    )}
+                    <div className="mt-2 flex gap-1">
+                        <button type="submit" className="tf-button tf-button-primary min-h-9 flex-1 text-sm">Save</button>
+                        <button type="button" className="tf-button tf-button-secondary min-h-9 flex-1 text-sm" onClick={() => setWeightEdit(null)}>Cancel</button>
+                    </div>
+                </form>
+            )}
             <SelectionBar count={selection.size} onClear={() => emitSelection(new Set(), null)}>
                 {onDeleteSelected && (
                     <button
