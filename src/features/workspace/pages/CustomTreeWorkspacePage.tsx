@@ -94,6 +94,9 @@ export function CustomTreeWorkspacePage() {
         setSettingsOpen((open) => !open);
     };
     const [selectedNodeId, setSelectedNodeId] = useState<CustomTreeNodeId | null>(initial.tree.rootId);
+    const [selectedNodeIds, setSelectedNodeIds] = useState<Set<CustomTreeNodeId>>(
+        () => new Set(initial.tree.rootId ? [initial.tree.rootId] : []),
+    );
     const [newValue, setNewValue] = useState('');
     const [addError, setAddError] = useState('');
     const [editValue, setEditValue] = useState(
@@ -140,6 +143,7 @@ export function CustomTreeWorkspacePage() {
         setTree(next);
         setPersistenceError(writeCustomTree(next));
         setSelectedNodeId(nextSelectedId);
+        setSelectedNodeIds(nextSelectedId ? new Set([nextSelectedId]) : new Set());
         const nextSelected = nextSelectedId ? getCustomNode(next, nextSelectedId) : null;
         setEditValue(nextSelected?.value ?? '');
         setNodeError('');
@@ -150,7 +154,16 @@ export function CustomTreeWorkspacePage() {
         const node = getCustomNode(tree, nodeId);
         if (!node) return;
         setSelectedNodeId(nodeId);
+        setSelectedNodeIds(new Set([nodeId]));
         setEditValue(node.value);
+        setNodeError('');
+    };
+
+    const handleSelectionChange = (ids: Set<CustomTreeNodeId>, primaryId: CustomTreeNodeId | null) => {
+        setSelectedNodeIds(ids);
+        setSelectedNodeId(primaryId);
+        const primary = primaryId ? getCustomNode(tree, primaryId) : null;
+        setEditValue(primary?.value ?? '');
         setNodeError('');
     };
 
@@ -205,6 +218,41 @@ export function CustomTreeWorkspacePage() {
         setNotice(result.removedIds.length > 1
             ? `Deleted ${selectedNode.value} and its ${result.removedIds.length - 1} descendant${result.removedIds.length === 2 ? '' : 's'}.`
             : `Deleted ${selectedNode.value}.`);
+    };
+
+    /**
+     * Bulk delete for a marquee/Shift selection. Only topmost selected
+     * nodes are removed (a selected ancestor already takes its selected
+     * descendants with it), each through removeCustomSubtree in sequence,
+     * so parent/child links stay consistent. Selecting the root empties
+     * the tree, exactly like single delete of the root.
+     */
+    const handleDeleteSelected = () => {
+        if (selectedNodeIds.size === 0) return;
+        const hasSelectedAncestor = (nodeId: CustomTreeNodeId): boolean => {
+            let parentId = getCustomNode(tree, nodeId)?.parentId ?? null;
+            while (parentId) {
+                if (selectedNodeIds.has(parentId)) return true;
+                parentId = getCustomNode(tree, parentId)?.parentId ?? null;
+            }
+            return false;
+        };
+        const topmost = Array.from(selectedNodeIds).filter((nodeId) => !hasSelectedAncestor(nodeId));
+        let nextTree = tree;
+        let removedCount = 0;
+        for (const nodeId of topmost) {
+            const result = removeCustomSubtree(nextTree, nodeId);
+            if (result.ok) {
+                nextTree = result.tree;
+                removedCount += result.removedIds.length;
+            }
+        }
+        if (removedCount === 0) return;
+        const firstParentId = topmost
+            .map((nodeId) => getCustomNode(tree, nodeId)?.parentId ?? null)
+            .find((parentId) => parentId && getCustomNode(nextTree, parentId));
+        applyTree(nextTree, firstParentId ?? nextTree.rootId);
+        setNotice(`Deleted ${removedCount} node${removedCount === 1 ? '' : 's'} (selected subtrees).`);
     };
 
     const startRun = (nextRun: RunState) => {
@@ -481,9 +529,12 @@ export function CustomTreeWorkspacePage() {
                             <CustomTreeCanvas
                                 tree={tree}
                                 selectedNodeId={selectedNodeId}
+                                selectedNodeIds={selectedNodeIds}
                                 activeNodeId={currentStep?.nodeId ?? null}
                                 visitedNodeIds={visitedNodeIds}
                                 onNodeSelect={handleSelect}
+                                onSelectionChange={handleSelectionChange}
+                                onDeleteSelected={handleDeleteSelected}
                             />
                             {selectedNode && !settingsOpen && (
                                 <button

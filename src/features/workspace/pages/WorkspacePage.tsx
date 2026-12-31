@@ -58,6 +58,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
     const [activeTrace, setActiveTrace] = useState<TraceEvent[]>([]);
     const [currentStepIndex, setCurrentStepIndex] = useState(-1);
     const [selectedNodeId, setSelectedNodeId] = useState<NodeId | null>(null);
+    const [selectedNodeIds, setSelectedNodeIds] = useState<Set<NodeId>>(() => new Set());
     const [traversalResult, setTraversalResult] = useState<number[] | null>(null);
     const [isTraversalPlaying, setIsTraversalPlaying] = useState(false);
     const [searchValue, setSearchValue] = useState('');
@@ -222,6 +223,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setInputError('');
         showTrace(trace);
         setSelectedNodeId(null);
+        setSelectedNodeIds(new Set());
     };
 
     const handleReset = () => {
@@ -235,6 +237,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setNodeError('');
         resetTrace();
         setSelectedNodeId(null);
+        setSelectedNodeIds(new Set());
     };
 
     const findNodeIdByValue = (value: number): NodeId | null => {
@@ -270,6 +273,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setNodes(updatedNodes);
         setRootId(engine.rootId);
         setSelectedNodeId(updatedNodeId);
+        setSelectedNodeIds(updatedNodeId ? new Set([updatedNodeId]) : new Set());
         setEditValue(String(nextValue));
         setNodeError('');
         showTrace(trace);
@@ -283,6 +287,31 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setNodes(new Map(engine.nodes));
         setRootId(engine.rootId);
         setSelectedNodeId(null);
+        setSelectedNodeIds(new Set());
+        setEditValue('');
+        setNodeError('');
+        showTrace(trace);
+    };
+
+    /**
+     * Bulk delete for a marquee/Shift selection. Values are removed one by
+     * one through the same engine operation as single delete, so BST
+     * ordering and AVL balancing are preserved at every step; the trace
+     * accumulates each removal.
+     */
+    const handleDeleteSelected = () => {
+        const values = Array.from(selectedNodeIds)
+            .map((nodeId) => nodes.get(nodeId)?.value)
+            .filter((value): value is number => value !== undefined);
+        if (values.length === 0) return;
+        const trace = new TraceBuilder();
+        for (const value of values) {
+            engine.remove(value, trace);
+        }
+        setNodes(new Map(engine.nodes));
+        setRootId(engine.rootId);
+        setSelectedNodeId(null);
+        setSelectedNodeIds(new Set());
         setEditValue('');
         setNodeError('');
         showTrace(trace);
@@ -303,6 +332,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setIsTraversalPlaying(true);
         setResultNotice(null);
         setSelectedNodeId(null);
+        setSelectedNodeIds(new Set());
         openOutput();
     };
 
@@ -315,6 +345,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setIsTraversalPlaying(true);
         setResultNotice(null);
         setSelectedNodeId(null);
+        setSelectedNodeIds(new Set());
         openOutput();
     };
 
@@ -329,11 +360,11 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         return String(nodes.get(nodeId)?.value ?? '—');
     };
 
-    const handleNodeSelect = (nodeId: NodeId) => {
-        const node = nodes.get(nodeId);
-        if (!node) return;
-        setSelectedNodeId(nodeId);
-        setEditValue(String(node.value));
+    const handleSelectionChange = (ids: Set<NodeId>, primaryId: NodeId | null) => {
+        setSelectedNodeIds(ids);
+        setSelectedNodeId(primaryId);
+        const primary = primaryId ? nodes.get(primaryId) : null;
+        setEditValue(primary ? String(primary.value) : '');
         setNodeError('');
     };
 
@@ -509,6 +540,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                             <p className="font-mono text-3xl tracking-tight text-text-primary">{inspectedNode.value}</p>
                             <p className="mt-1 text-sm text-text-secondary">
                                 {selectedNode ? 'Selected node' : 'Current trace node'}
+                                {selectedNodeIds.size > 1 && ` · ${selectedNodeIds.size} selected on canvas`}
                             </p>
                             {selectedNode && (
                                 <div className="mt-3 border-b border-border-main pb-3">
@@ -615,8 +647,10 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                 rootId={rootId}
                                 activeNodeId={currentEvent ? currentEvent.nodeId : selectedNodeId}
                                 selectedNodeId={selectedNodeId}
+                                selectedNodeIds={selectedNodeIds}
                                 visitedNodes={visitedNodes}
-                                onNodeSelect={handleNodeSelect}
+                                onSelectionChange={handleSelectionChange}
+                                onDeleteSelected={handleDeleteSelected}
                                 width={1000}
                                 height={650}
                             />

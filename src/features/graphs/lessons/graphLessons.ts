@@ -10,6 +10,12 @@ import { GameAlgorithmId, SearchAlgorithmId } from '../../../graphs/core/types';
  *
  * Content only — no React. The page component derives diagrams from the same
  * example fixtures, so the drawn graph is always the graph the lesson describes.
+ *
+ * Each chapter follows the guide’s flow: the idea (`concept` + `rule` +
+ * `guarantee`), the example (`exampleNote` + `walkthrough`), a hands-on run
+ * (`tryIt`), then `takeaways`. The graph workspace reads no query params, so
+ * `tryIt.setup` names the algorithm and example to select once inside —
+ * labels copied from the workspace’s own dropdowns.
  */
 
 export type GraphLessonId = SearchAlgorithmId | GameAlgorithmId;
@@ -26,6 +32,15 @@ export interface GraphLessonCostRow {
     operation: string;
     typical: string;
     worst: string;
+}
+
+export interface GraphLessonTryIt {
+    /** Button label naming the algorithm and example to run. */
+    workspaceLabel: string;
+    /** One line: what to select after opening the graph workspace. */
+    setup: string;
+    /** Ordered hands-on steps, rendered as an interactive checklist. */
+    steps: string[];
 }
 
 export interface GraphLesson {
@@ -47,6 +62,10 @@ export interface GraphLesson {
     complexity: GraphLessonCostRow[];
     misconception: string;
     practice: string;
+    /** Hands-on run of this lesson’s example in the graph workspace. */
+    tryIt: GraphLessonTryIt;
+    /** Step-4 summary bullets, distilled from the fields above. */
+    takeaways: string[];
 }
 
 export const graphLessons: Record<GraphLessonId, GraphLesson> = {
@@ -94,6 +113,23 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
             'Depth-first does not mean "the deepest vertex first" — it means the most recently discovered vertex first. Because the dive follows neighbor order, DFS can return a path arbitrarily longer than the shortest one, and reordering neighbors changes which path it finds.',
         practice:
             'Run DFS by hand on the diamond: push neighbors reversed and write the pop sequence. It must read A, B, D, E, C — if you get A, C, … you pushed forward instead of in reverse.',
+        tryIt: {
+            workspaceLabel: 'Open interactive workspace: run DFS on “Diamond and tail”',
+            setup: 'In the graph workspace choose Algorithm = DFS and Example = “Diamond and tail”, with Start = A and Goal = E.',
+            steps: [
+                'Before running, predict the pop order on paper: A, B, D, E — with C still buried in the stack.',
+                'Press Run algorithm, then step forward one event at a time and watch B pop before C.',
+                'Notice when E ends the run: at pop, not when it was first discovered.',
+                'Clear the Goal (—) and rerun to see the full order A, B, D, E, C.',
+                'Switch Algorithm to BFS on the same example and compare which vertex expands second.',
+            ],
+        },
+        takeaways: [
+            'LIFO stack: expand the most recently discovered vertex; discover at push, test the goal at pop.',
+            'Neighbors are pushed in reverse creation order, so the first-created neighbor dives first.',
+            'Complete on any finite graph, cycles included — but the path found is not guaranteed shortest.',
+            'Each vertex enters the stack at most once, giving O(V + E) time and O(V) space.',
+        ],
     },
     bfs: {
         id: 'bfs',
@@ -139,6 +175,23 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
             '"Optimal" for BFS means fewest edges, never cheapest route. On the weighted example BFS takes A → B → D — 2 edges weighing 14 — while UCS and A* take 3 edges weighing 6. Same graph, opposite answer.',
         practice:
             'Level-label the diamond from A (B and C share level 1). Then switch to the weighted example and explain in one sentence why BFS\'s 2-edge answer weighs 14 while UCS\'s 3-edge answer weighs 6.',
+        tryIt: {
+            workspaceLabel: 'Open interactive workspace: run BFS on “Diamond and tail”',
+            setup: 'In the graph workspace choose Algorithm = BFS and Example = “Diamond and tail”, with Start = A and Goal = E.',
+            steps: [
+                'Predict the dequeue order first: A, then B and C, then D, then E — level by level.',
+                'Press Run algorithm and step through; watch C’s second sighting of D become a skip, not a queue entry.',
+                'Check the returned path A → B → D → E and its depth of 3.',
+                'Switch Example to “Fewest hops ≠ cheapest route”, keep BFS, and run: the 2-edge answer weighs 14.',
+                'On that same example switch Algorithm to UCS and see the 3-edge, weight-6 answer win instead.',
+            ],
+        },
+        takeaways: [
+            'FIFO queue: expand the oldest discovery; discover at enqueue, test the goal at dequeue.',
+            'Vertices leave the queue level by level, so the goal’s first dequeue is its fewest-edge distance.',
+            'Optimal in edge count only — weights are ignored, so fewest hops need not be cheapest.',
+            'Each vertex is enqueued at most once: O(V + E) time, O(V) space.',
+        ],
     },
     ucs: {
         id: 'ucs',
@@ -184,6 +237,23 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
             'Because the goal ends the run, it looks goal-directed — it is not. With h = 0 the search radiates equally in all directions, expanding vertices behind the start just as eagerly as vertices near the goal until the goal happens to surface.',
         practice:
             'Pop the weighted example by hand and record the frontier as (vertex, g) pairs after each expansion: (A, 0) → (C, 1) → (B, 2) → (D, 6). Which single edge tempted BFS but fooled nobody here? (A — B, weight 10.)',
+        tryIt: {
+            workspaceLabel: 'Open interactive workspace: run UCS on “Fewest hops ≠ cheapest route”',
+            setup: 'In the graph workspace choose Algorithm = UCS and Example = “Fewest hops ≠ cheapest route”, with Start = A and Goal = D.',
+            steps: [
+                'Predict the expansion order by cost: A (g 0), C (g 1), B (g 2), D (g 6).',
+                'Press Run algorithm and step through; watch C expand before B even though B was pushed first.',
+                'Find the moment B’s cost improves from 10 to 2, and D’s from 10 to 6.',
+                'Confirm the run ends only when D expands at g = 6 via A → C → B, never via the direct edge.',
+                'Switch Algorithm to BFS on the same example and compare: 2 edges, weight 14.',
+            ],
+        },
+        takeaways: [
+            'Expand the minimum-g frontier entry; cost, not age, orders the frontier.',
+            'The goal counts only when expanded — that is what makes its g provably cheapest.',
+            'Optimal and complete for non-negative weights; it is A* with h = 0, so it radiates in all directions.',
+            'A cheaper route to a seen vertex rewrites its entry instead of duplicating it.',
+        ],
     },
     dijkstra: {
         id: 'dijkstra',
@@ -229,6 +299,23 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
             'Dijkstra is not "A* without a heuristic" — the goal plays no role at all: the run and its settled distances are identical whether or not you asked about a destination. And the moment one edge weight goes negative, the "finalized can never improve" argument quietly collapses.',
         practice:
             'Run Dijkstra to completion on the weighted example: A 0, C 1, B 2, D 6. Which single edge deletion makes B settle at 10 again? (Delete C — B; the direct edge stops being beaten.)',
+        tryIt: {
+            workspaceLabel: 'Open interactive workspace: run Dijkstra on “Fewest hops ≠ cheapest route”',
+            setup: 'In the graph workspace choose Algorithm = Dijkstra and Example = “Fewest hops ≠ cheapest route”, with Start = A.',
+            steps: [
+                'Predict the settled table before running: A 0, C 1, B 2, D 6.',
+                'Press Run algorithm and step through each finalization; B settles at 2 through C, not 10 direct.',
+                'Notice the run does not stop at D — it expands until the frontier is empty.',
+                'Switch Example to “Two islands”, keep Dijkstra, and run: the unreachable component reports ∞.',
+                'Switch Algorithm to UCS on the weighted example and compare where that run stops.',
+            ],
+        },
+        takeaways: [
+            'Same minimum-g loop as UCS, but no goal and no early exit: every distance gets settled.',
+            'Once a distance is finalized it never changes — valid only under non-negative weights.',
+            'Relaxation lets a cheap detour (B via C at 2) beat an expensive direct edge (10).',
+            'Unreachable vertices honestly report ∞ with no predecessor.',
+        ],
     },
     astar: {
         id: 'astar',
@@ -274,6 +361,23 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
             'A heuristic may be wildly optimistic and still be legal (h ≤ true cost is all that matters), but one single overestimate anywhere can silently produce a more expensive path. Inconsistency alone is forgiven here — reopening fixes it — inadmissibility is not.',
         practice:
             'Set h(C) = 100 on the weighted example (its true cost is 5) and rerun the pop order: A → B → D now returns 14 instead of 6. One overestimate is enough to lose the guarantee.',
+        tryIt: {
+            workspaceLabel: 'Open interactive workspace: run A* on “Fewest hops ≠ cheapest route”',
+            setup: 'In the graph workspace choose Algorithm = A* and Example = “Fewest hops ≠ cheapest route”, with Start = A and Goal = D.',
+            steps: [
+                'Read the h values on the diagram (h(A)=5, h(B)=4, h(C)=5, h(D)=0) and predict each f = g + h.',
+                'Press Run algorithm and step through: A (f 5), then C and B (f 6), then D (f 6).',
+                'Watch B’s f drop from 14 to 6 when C improves its g — better knowledge re-sorts the frontier.',
+                'Confirm the answer matches UCS: A → C → B → D at cost 6, reached with the goal tested at expansion.',
+                'Switch Algorithm to UCS on the same example and compare how the frontier order changes without h.',
+            ],
+        },
+        takeaways: [
+            'Expand the minimum f = g + h: cost paid plus an estimate of cost remaining.',
+            'Admissible h (never above the true remaining cost) is what keeps the answer optimal.',
+            'One overestimate anywhere can silently return a more expensive path; inconsistency is forgiven by reopening.',
+            'With h = 0, A* collapses to UCS — the heuristic only steers, it never changes the guarantee’s terms.',
+        ],
     },
     minimax: {
         id: 'minimax',
@@ -319,6 +423,23 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
             'A leaf utility is not a cost — bigger is always better for MAX, and no game-tree edge has a weight to minimize. Minimax also assumes a flawless opponent: its value is a guarantee under perfect play, not a prediction of how a game will go.',
         practice:
             'Compute the showcase tree by hand: C = max(3, 5) = 5, D = max(6, 9) = 9, A = min(5, 9) = 5, then finish the right branch. What does R choose, and how many leaves did you read?',
+        tryIt: {
+            workspaceLabel: 'Open interactive workspace: run Minimax on “Three-way MIN reply”',
+            setup: 'In the graph workspace choose Algorithm = Minimax and Tree = “Three-way MIN reply”.',
+            steps: [
+                'Compute bottom-up on paper first: A = 2, B = 1, C = 2, so R = max(2, 1, 2) = 2.',
+                'Press Run algorithm and step through; every one of the 8 leaves gets evaluated.',
+                'Watch the tie between A and C resolve leftmost: the chosen line is R → A → A3.',
+                'Switch Tree to “Early strength prunes whole subtrees”, keep Minimax, and note the root value 5.',
+                'Remember that value — the next lesson reaches it while reading only 5 of 8 leaves.',
+            ],
+        },
+        takeaways: [
+            'Leaves carry utilities; MAX nodes take the maximum of their children, MIN nodes the minimum.',
+            'The root value is what MAX can guarantee against perfect play, not a prediction.',
+            'Value ties resolve to the leftmost child — child order is part of the algorithm.',
+            'Plain minimax reads every leaf: O(b^d) for branching factor b and depth d.',
+        ],
     },
     'alpha-beta': {
         id: 'alpha-beta',
@@ -332,7 +453,7 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
             'The root value AND the chosen line are identical to minimax — enforced by the example fixtures and 200 seeded random trees. Pruned branches emit zero evaluation events, and α/β move only when the bound genuinely improves.',
         exampleId: 'pruning-showcase',
         exampleNote:
-            'Alpha-beta evaluates 5 of 8 leaves: D2 is cut (D already returns 6, above A\'s ceiling of 5) and F\'s whole subtree is cut (E caps B at 2, below MAX\'s floor of 5). The answer is still 5 via R → A → C → C2 — minimax\'s answer, read in less than half the leaves.',
+            'Alpha-beta evaluates 5 of 8 leaves: D2 is cut (D already returns 6, above A\'s ceiling of 5) and F\'s whole subtree is cut (E caps B at 2, below MAX\'s floor of 5). The answer is still 5 via R → A → C → C2 — minimax\'s answer, with three leaves never read.',
         walkthrough: [
             {
                 step: '01',
@@ -364,6 +485,23 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
             'Pruning never changes the answer — it only changes how much is read; the move chosen is byte-for-byte the minimax move. The famous "half the tree" saving assumes perfect move ordering — with poor ordering alpha-beta degrades all the way back to reading everything minimax reads.',
         practice:
             'On the showcase tree, mark every node alpha-beta never reads (D2 plus F\'s subtree), count the leaves it does read — the fixture says 5 of 8 — and verify both algorithms return 5 via R → A → C → C2.',
+        tryIt: {
+            workspaceLabel: 'Open interactive workspace: run Alpha-beta on “Early strength prunes whole subtrees”',
+            setup: 'In the graph workspace choose Algorithm = Alpha-beta and Tree = “Early strength prunes whole subtrees”.',
+            steps: [
+                'Mark the nodes you expect to be pruned before running: D2, plus F’s whole subtree.',
+                'Press Run algorithm and step through; pruned branches produce no events at all.',
+                'Count the evaluated leaves: 5 of 8, with the answer still 5 via R → A → C → C2.',
+                'Switch Algorithm to Minimax on the same tree and confirm the identical value and chosen line.',
+                'Compare the two runs’ lengths — same decision, three leaves never read.',
+            ],
+        },
+        takeaways: [
+            'Carry α (MAX’s secured floor) and β (MIN’s ceiling); prune the moment α ≥ β.',
+            'Pruning never changes the answer — root value and chosen line match minimax exactly.',
+            'Pruned subtrees emit zero evaluation events, as if the branch never existed.',
+            'The “half the tree” saving needs good move ordering; poor ordering degrades to minimax’s O(b^d).',
+        ],
     },
 };
 

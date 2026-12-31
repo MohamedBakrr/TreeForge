@@ -57,6 +57,31 @@ describe('graphLessons', () => {
                 expect(row.typical.trim()).not.toBe('');
                 expect(row.worst.trim()).not.toBe('');
             }
+
+            // Step 3 (try it) and step 4 (takeaways) are part of every chapter.
+            expect(lesson.tryIt.workspaceLabel.trim(), `${lesson.id} tryIt label`).not.toBe('');
+            expect(lesson.tryIt.setup.trim(), `${lesson.id} tryIt setup`).not.toBe('');
+            expect(lesson.tryIt.steps.length, `${lesson.id} tryIt steps`).toBeGreaterThanOrEqual(3);
+            for (const step of lesson.tryIt.steps) {
+                expect(step.trim()).not.toBe('');
+            }
+            expect(lesson.takeaways.length, `${lesson.id} takeaways`).toBeGreaterThanOrEqual(3);
+            for (const takeaway of lesson.takeaways) {
+                expect(takeaway.trim()).not.toBe('');
+            }
+        }
+    });
+
+    it('try-it setup names the real workspace example the lesson diagrams', () => {
+        for (const lesson of graphLessonList) {
+            const exampleTitle = lesson.family === 'search'
+                ? getSearchExample(lesson.exampleId)?.title
+                : gameExamples.find((entry) => entry.id === lesson.exampleId)?.title;
+            expect(exampleTitle, `${lesson.id} example title`).toBeDefined();
+            // The workspace has no query params, so the copy must name the
+            // exact dropdown entry the learner has to select.
+            expect(lesson.tryIt.setup, `${lesson.id} setup names example`).toContain(exampleTitle);
+            expect(lesson.tryIt.workspaceLabel, `${lesson.id} label names example`).toContain(exampleTitle);
         }
     });
 

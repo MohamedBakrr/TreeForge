@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Copy, Eraser, Flag, ListTree, MousePointer2, Network, Play, Plus, RotateCcw, Shapes, Spline, Trash2, TreeDeciduous, Waypoints } from 'lucide-react';
+import { ArrowLeft, BookOpen, Copy, Eraser, Flag, Hand, ListTree, MousePointer2, Network, Play, Plus, RotateCcw, Shapes, Spline, Trash2, TreeDeciduous, Waypoints } from 'lucide-react';
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { RepositoryLink } from '../../../app/RepositoryLink';
@@ -108,6 +108,7 @@ export function GraphWorkspacePage() {
     const [customStartId, setCustomStartId] = useState<GraphNodeId | null>(null);
     const [customGoalId, setCustomGoalId] = useState<GraphNodeId | null>(null);
     const [selectedNodeId, setSelectedNodeId] = useState<GraphNodeId | null>(null);
+    const [selectedNodeIds, setSelectedNodeIds] = useState<Set<GraphNodeId>>(() => new Set());
     const [selectedEdgeId, setSelectedEdgeId] = useState<GraphEdgeId | null>(null);
     const [connectFromId, setConnectFromId] = useState<GraphNodeId | null>(null);
     const [editorNotice, setEditorNotice] = useState<string | null>(null);
@@ -252,6 +253,7 @@ export function GraphWorkspacePage() {
         }
         editCustomModel(result.model);
         setSelectedNodeId(result.nodeId);
+        setSelectedNodeIds(new Set([result.nodeId]));
         setSelectedEdgeId(null);
         setEditorNotice(null);
     };
@@ -260,6 +262,11 @@ export function GraphWorkspacePage() {
         if (tool === 'delete') {
             editCustomModel(removeNode(customModel, nodeId));
             if (selectedNodeId === nodeId) setSelectedNodeId(null);
+            setSelectedNodeIds((current) => {
+                const next = new Set(current);
+                next.delete(nodeId);
+                return next;
+            });
             if (connectFromId === nodeId) setConnectFromId(null);
             return;
         }
@@ -267,6 +274,7 @@ export function GraphWorkspacePage() {
             if (!connectFromId) {
                 setConnectFromId(nodeId);
                 setSelectedNodeId(nodeId);
+                setSelectedNodeIds(new Set([nodeId]));
                 setEditorNotice('Now click the second node to connect them.');
                 return;
             }
@@ -284,10 +292,12 @@ export function GraphWorkspacePage() {
             editCustomModel(result.model);
             setSelectedEdgeId(result.edgeId);
             setSelectedNodeId(null);
+            setSelectedNodeIds(new Set());
             setEditorNotice('Edge added. Select it to change its weight.');
             return;
         }
         setSelectedNodeId(nodeId);
+        setSelectedNodeIds(new Set([nodeId]));
         setSelectedEdgeId(null);
     };
 
@@ -299,6 +309,29 @@ export function GraphWorkspacePage() {
         }
         setSelectedEdgeId(edgeId);
         setSelectedNodeId(null);
+        setSelectedNodeIds(new Set());
+    };
+
+    const handleSelectionChange = (ids: Set<GraphNodeId>, primaryId: GraphNodeId | null) => {
+        setSelectedNodeIds(ids);
+        setSelectedNodeId(primaryId);
+        setSelectedEdgeId(null);
+        if (ids.size === 0) setConnectFromId(null);
+    };
+
+    /** Bulk delete for a marquee/Shift selection (edges go with their nodes). */
+    const handleDeleteSelected = () => {
+        if (selectedNodeIds.size === 0) return;
+        let next = customModel;
+        for (const nodeId of selectedNodeIds) {
+            next = removeNode(next, nodeId);
+        }
+        editCustomModel(next);
+        if (connectFromId && selectedNodeIds.has(connectFromId)) setConnectFromId(null);
+        setSelectedNodeId(null);
+        setSelectedNodeIds(new Set());
+        setSelectedEdgeId(null);
+        setEditorNotice(`Deleted ${selectedNodeIds.size} node${selectedNodeIds.size === 1 ? '' : 's'}.`);
     };
 
     const selectedNode = customModel.nodes.find((node) => node.id === selectedNodeId) ?? null;
@@ -530,7 +563,8 @@ export function GraphWorkspacePage() {
                                             ?? (tool === 'add-node' ? 'Click the canvas to place a node.'
                                                 : tool === 'add-edge' ? 'Click two nodes to connect them.'
                                                     : tool === 'delete' ? 'Click a node or edge to remove it.'
-                                                        : 'Drag nodes; click one to edit it.')}
+                                                        : tool === 'pan' ? 'Drag to pan. V returns to select; wheel zooms.'
+                                                            : 'Drag nodes or marquee-select; Shift+click adds.')}
                                     </p>
                                     <label className="tf-field">
                                         <span><Spline aria-hidden="true" size={14} /> Edges</span>
@@ -545,10 +579,10 @@ export function GraphWorkspacePage() {
                                         </select>
                                     </label>
                                     <div className="flex items-center gap-1">
-                                        <button type="button" title="Starter graph" aria-label="Starter graph" className="tf-icon-btn" onClick={() => { editCustomModel(starterGraph()); setSelectedNodeId(null); setSelectedEdgeId(null); setEditorNotice('Starter graph restored.'); }}>
+                                        <button type="button" title="Starter graph" aria-label="Starter graph" className="tf-icon-btn" onClick={() => { editCustomModel(starterGraph()); setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null); setEditorNotice('Starter graph restored.'); }}>
                                             <RotateCcw aria-hidden="true" size={16} />
                                         </button>
-                                        <button type="button" title="Clear canvas" aria-label="Clear canvas" className="tf-icon-btn" onClick={() => { editCustomModel(createGraph(customModel.direction)); setSelectedNodeId(null); setSelectedEdgeId(null); setEditorNotice('Canvas cleared.'); }}>
+                                        <button type="button" title="Clear canvas" aria-label="Clear canvas" className="tf-icon-btn" onClick={() => { editCustomModel(createGraph(customModel.direction)); setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null); setEditorNotice('Canvas cleared.'); }}>
                                             <Eraser aria-hidden="true" size={16} />
                                         </button>
                                         <span className="ml-auto text-right font-mono text-[11px] leading-4 text-text-muted" title="Saved on this device">
@@ -566,7 +600,7 @@ export function GraphWorkspacePage() {
                                             <div className="flex items-center gap-1">
                                                 <button type="button" title="Set as start" aria-label="Set as start" className="tf-icon-btn" onClick={() => { setCustomStartId(selectedNode.id); setRun(null); }}><Play aria-hidden="true" size={15} /></button>
                                                 <button type="button" title="Set as goal" aria-label="Set as goal" className="tf-icon-btn" onClick={() => { setCustomGoalId(selectedNode.id); setRun(null); }}><Flag aria-hidden="true" size={15} /></button>
-                                                <button type="button" title="Delete node" aria-label="Delete node" className="tf-icon-btn ml-auto hover:!text-error" onClick={() => { editCustomModel(removeNode(customModel, selectedNode.id)); setSelectedNodeId(null); }}><Trash2 aria-hidden="true" size={15} /></button>
+                                                <button type="button" title="Delete node" aria-label="Delete node" className="tf-icon-btn ml-auto hover:!text-error" onClick={() => { editCustomModel(removeNode(customModel, selectedNode.id)); setSelectedNodeId(null); setSelectedNodeIds(new Set()); }}><Trash2 aria-hidden="true" size={15} /></button>
                                             </div>
                                         </div>
                                     )}
@@ -637,7 +671,8 @@ export function GraphWorkspacePage() {
                         {customMode && !activeConversion && (
                             <div className="tf-float tf-vtoolbar" role="group" aria-label="Canvas editor tools">
                                 {([
-                                    ['move', 'Move / select', MousePointer2],
+                                    ['move', 'Move / select (V)', MousePointer2],
+                                    ['pan', 'Pan canvas (H)', Hand],
                                     ['add-node', 'Add node', Plus],
                                     ['add-edge', 'Add edge', Spline],
                                     ['delete', 'Delete', Trash2],
@@ -706,15 +741,24 @@ export function GraphWorkspacePage() {
                                                 startId={startId}
                                                 goalId={goalId}
                                                 selectedNodeId={selectedNodeId}
+                                                selectedNodeIds={selectedNodeIds}
                                                 selectedEdgeId={selectedEdgeId}
                                                 connectFromId={connectFromId}
                                                 state={playbackState}
                                                 onAddNode={handleAddNode}
                                                 onMoveNode={(nodeId, x, y) => setCustomModel((model) => moveNode(model, nodeId, x, y))}
+                                                onMoveNodes={(moves) => setCustomModel((model) => moves.reduce(
+                                                    (next, move) => moveNode(next, move.nodeId, move.x, move.y),
+                                                    model,
+                                                ))}
+                                                onSelectionChange={handleSelectionChange}
+                                                onDeleteSelected={handleDeleteSelected}
+                                                onToolChange={(nextTool) => { setTool(nextTool); setConnectFromId(null); }}
                                                 onNodeActivate={handleNodeActivate}
                                                 onEdgeActivate={handleEdgeActivate}
                                                 onBackgroundActivate={() => {
                                                     setSelectedNodeId(null);
+                                                    setSelectedNodeIds(new Set());
                                                     setSelectedEdgeId(null);
                                                     setConnectFromId(null);
                                                 }}
@@ -731,7 +775,7 @@ export function GraphWorkspacePage() {
                                         )}
                                         <figcaption className="tf-legend">
                                             {customMode
-                                                ? 'lime start · dashed goal · cyan selected'
+                                                ? 'lime start · dashed goal · cyan selected · drag empty space to marquee'
                                                 : 'filled start · dashed goal · thick path'}
                                         </figcaption>
                                     </figure>
