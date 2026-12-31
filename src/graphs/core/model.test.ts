@@ -13,8 +13,10 @@ import {
     removeNode,
     setDirection,
     setEdgeWeight,
+    setNodeGValue,
     setNodeHeuristic,
     setNodeLabel,
+    setNodeValues,
 } from './model';
 import { GraphDirection, GraphModel, GraphNodeId } from './types';
 
@@ -162,6 +164,29 @@ describe('graph model operations', () => {
         expect(cleared.ok).toBe(true);
         if (!cleared.ok) return;
         expect('heuristic' in cleared.model.nodes[0]).toBe(false);
+    });
+
+    it('edits the entered g(n) with validation, alone and with h(n)', () => {
+        const { model, idByLabel } = buildGraph('undirected', ['A', 'B']);
+
+        const withG = setNodeGValue(model, idByLabel.A, 3.5);
+        expect(withG.ok).toBe(true);
+        if (!withG.ok) return;
+        expect(withG.model.nodes[0].gValue).toBe(3.5);
+        expect(setNodeGValue(model, idByLabel.A, -1).ok).toBe(false);
+        expect(setNodeGValue(model, idByLabel.A, Number.NaN).ok).toBe(false);
+
+        const both = setNodeValues(withG.model, idByLabel.A, { gValue: 4, heuristic: 2 });
+        expect(both.ok).toBe(true);
+        if (!both.ok) return;
+        expect(both.model.nodes[0]).toMatchObject({ gValue: 4, heuristic: 2 });
+
+        // Clearing one value leaves the other untouched.
+        const clearedG = setNodeValues(both.model, idByLabel.A, { gValue: undefined, heuristic: 2 });
+        expect(clearedG.ok).toBe(true);
+        if (!clearedG.ok) return;
+        expect('gValue' in clearedG.model.nodes[0]).toBe(false);
+        expect(clearedG.model.nodes[0].heuristic).toBe(2);
     });
 
     it('is pure: operations never mutate the input model', () => {

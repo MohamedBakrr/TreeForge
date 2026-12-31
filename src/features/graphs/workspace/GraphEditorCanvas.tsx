@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
 import { GraphEdgeId, GraphModel, GraphNodeId } from '../../../graphs/core/types';
-import { parseWeightInput } from '../../../graphs/weights';
+import { manualF, parseNodeValues, parseWeightInput } from '../../../graphs/weights';
 import { PlaybackState } from '../../../graphs/playback/playback';
 import {
     isEditableTarget,
@@ -54,7 +54,8 @@ export interface GraphEditorCanvasProps {
     /** Show h=… (or h=?) under every node, e.g. while A* is selected. */
     showHeuristics?: boolean;
     onSetEdgeWeight?: (edgeId: GraphEdgeId, weight: number) => void;
-    onSetNodeHeuristic?: (nodeId: GraphNodeId, heuristic: number | undefined) => void;
+    /** Commit the node popover: entered g(n) + h(n) together (undefined clears). */
+    onSetNodeValues?: (nodeId: GraphNodeId, values: { gValue: number | undefined; heuristic: number | undefined }) => void;
 }
 
 export const EDITOR_WIDTH = 900;
@@ -115,22 +116,20 @@ export function GraphEditorCanvas({
     onToolChange,
     showHeuristics = false,
     onSetEdgeWeight,
-    onSetNodeHeuristic,
+    onSetNodeValues,
 }: GraphEditorCanvasProps) {
     const [weightEdit, setWeightEdit] = useState<{
-        kind: 'edge' | 'heuristic';
-        id: string;
-        title: string;
-        ariaLabel: string;
-        value: string;
-        error: string | null;
         /** World-space anchor the popover points at; placement is derived
          *  per render so pan/zoom/resize keep it glued and clamped. */
         anchor: Point;
         /** World units to keep clear around the anchor (node radius etc.). */
         clearance: number;
         session: number;
-    } | null>(null);
+        error: string | null;
+    } & (
+        | { kind: 'edge'; id: string; title: string; ariaLabel: string; value: string }
+        | { kind: 'node'; id: GraphNodeId; title: string; label: string; gValue: string; heuristic: string }
+    ) | null>(null);
     const weightEditSessionRef = useRef(0);
     const popoverRef = useRef<HTMLFormElement | null>(null);
     const popoverInputRef = useRef<HTMLInputElement | null>(null);
@@ -214,7 +213,6 @@ export function GraphEditorCanvas({
     const clamp = (value: number, max: number) => Math.min(max - NODE_RADIUS - 6, Math.max(NODE_RADIUS + 6, value));
 
     const openWeightEdit = (
-        kind: 'edge' | 'heuristic',
         id: string,
         title: string,
         ariaLabel: string,
@@ -224,21 +222,37 @@ export function GraphEditorCanvas({
     ) => {
         weightEditSessionRef.current += 1;
         setWeightEdit({
-            kind, id, title, ariaLabel, value, error: null,
+            kind: 'edge', id, title, ariaLabel, value, error: null,
             anchor, clearance, session: weightEditSessionRef.current,
+        });
+    };
+    const openNodeEdit = (node: GraphModel['nodes'][number]) => {
+        weightEditSessionRef.current += 1;
+        setWeightEdit({
+            kind: 'node',
+            id: node.id,
+            title: `Node ${node.label} · g(n) / h(n)`,
+            label: node.label,
+            gValue: node.gValue === undefined ? '' : String(node.gValue),
+            heuristic: node.heuristic === undefined ? '' : String(node.heuristic),
+            error: null,
+            anchor: { x: node.x, y: node.y },
+            clearance: NODE_RADIUS + 6,
+            session: weightEditSessionRef.current,
         });
     };
     const commitWeightEdit = () => {
         if (!weightEdit) return;
-        if (weightEdit.kind === 'heuristic' && weightEdit.value.trim() === '') {
-            onSetNodeHeuristic?.(weightEdit.id, undefined);
+        if (weightEdit.kind === 'node') {
+            const parsed = parseNodeValues(weightEdit.gValue, weightEdit.heuristic);
+            if (!parsed.ok) { setWeightEdit({ ...weightEdit, error: parsed.error }); return; }
+            onSetNodeValues?.(weightEdit.id, { gValue: parsed.gValue, heuristic: parsed.heuristic });
             setWeightEdit(null);
             return;
         }
-        const parsed = parseWeightInput(weightEdit.value, weightEdit.kind);
+        const parsed = parseWeightInput(weightEdit.value, 'edge');
         if (!parsed.ok) { setWeightEdit({ ...weightEdit, error: parsed.error }); return; }
-        if (weightEdit.kind === 'edge') onSetEdgeWeight?.(weightEdit.id, parsed.value);
-        else onSetNodeHeuristic?.(weightEdit.id, parsed.value);
+        onSetEdgeWeight?.(weightEdit.id, parsed.value);
         setWeightEdit(null);
     };
 
@@ -413,7 +427,12 @@ export function GraphEditorCanvas({
             clearance: weightEdit.clearance * transform.zoom,
             container: size,
             // Estimated rendered height; the note row adds a line or two.
-            popover: { width: 192, height: weightEdit.error || weightEditNegative ? 168 : 132 },
+            popover: {
+                width: 192,
+                height: weightEdit.kind === 'node'
+                    ? (weightEdit.error ? 216 : 184)
+                    : (weightEdit.error || weightEditNegative ? 168 : 132),
+            },
         })
         : null;
 
@@ -539,7 +558,7 @@ export function GraphEditorCanvas({
                                 onDoubleClick={(event) => {
                                     event.stopPropagation();
                                     onEdgeActivate(edge.id);
-                                    openWeightEdit('edge', edge.id, `Weight · ${source.label} ${directed ? '→' : '—'} ${target.label}`, `Weight of edge ${source.label} ${directed ? 'to' : 'and'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 }, 14);
+                                    openWeightEdit(edge.id, `Weight · ${source.label} ${directed ? '→' : '—'} ${target.label}`, `Weight of edge ${source.label} ${directed ? 'to' : 'and'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 }, 14);
                                 }}
                             >
                                 <title>{`Edge ${source.label} ${directed ? '→' : '—'} ${target.label}, weight ${edge.weight}`}</title>
@@ -573,7 +592,7 @@ export function GraphEditorCanvas({
                                     onClick={(event) => {
                                         event.stopPropagation();
                                         onEdgeActivate(edge.id);
-                                        openWeightEdit('edge', edge.id, `Weight · ${source.label} ${directed ? '→' : '—'} ${target.label}`, `Weight of edge ${source.label} ${directed ? 'to' : 'and'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 }, 14);
+                                        openWeightEdit(edge.id, `Weight · ${source.label} ${directed ? '→' : '—'} ${target.label}`, `Weight of edge ${source.label} ${directed ? 'to' : 'and'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 }, 14);
                                     }}
                                 >
                                     <title>{`Edit weight of ${source.label} ${directed ? '→' : '—'} ${target.label}`}</title>
@@ -594,11 +613,18 @@ export function GraphEditorCanvas({
                     const isConnectFrom = node.id === connectFromId;
                     const metrics = state.nodeMetrics.get(node.id);
                     const metricParts: string[] = [];
+                    // During playback the computed g wins; before a run the
+                    // user's own entered g(n) shows instead.
                     if (metrics?.g !== undefined) metricParts.push(`g=${formatMetric(metrics.g)}`);
                     else if (metrics?.distance !== undefined) metricParts.push(`g=${formatMetric(metrics.distance)}`);
+                    else if (node.gValue !== undefined) metricParts.push(`g=${formatMetric(node.gValue)}`);
                     if (node.heuristic !== undefined) metricParts.push(`h=${formatMetric(node.heuristic)}`);
                     else if (showHeuristics) metricParts.push('h=?');
                     if (metrics?.f !== undefined && metrics.f !== null) metricParts.push(`f=${formatMetric(metrics.f)}`);
+                    else if (showHeuristics) {
+                        const f = manualF(node);
+                        if (f !== undefined) metricParts.push(`f=${formatMetric(f)}`);
+                    }
 
                     return (
                         <g
@@ -609,7 +635,7 @@ export function GraphEditorCanvas({
                             onDoubleClick={(event) => {
                                 event.stopPropagation();
                                 selectNode(node.id, false);
-                                openWeightEdit('heuristic', node.id, `h(n) · ${node.label}`, `Heuristic h(n) of node ${node.label} for A*`, node.heuristic === undefined ? '' : String(node.heuristic), { x: node.x, y: node.y }, NODE_RADIUS + 6);
+                                openNodeEdit(node);
                             }}
                             style={{
                                 cursor: panGestureActive || tool === 'move'
@@ -618,7 +644,7 @@ export function GraphEditorCanvas({
                             }}
                             role="button"
                             tabIndex={0}
-                            aria-label={`Node ${node.label}${isStart ? ', start' : ''}${isGoal ? ', goal' : ''}`}
+                            aria-label={`Node ${node.label}${isStart ? ', start' : ''}${isGoal ? ', goal' : ''}${node.gValue !== undefined ? `, g(n) ${node.gValue}` : ''}${node.heuristic !== undefined ? `, h(n) ${node.heuristic}` : ''}`}
                             aria-pressed={isSelected}
                             className="outline-none focus-visible:drop-shadow-[0_0_3px_rgba(110,231,216,0.8)]"
                             onKeyDown={(event) => {
@@ -765,25 +791,73 @@ export function GraphEditorCanvas({
                         }
                     }}
                 >
-                    <label className="tf-value-popover-title" htmlFor="tf-weight-edit">{weightEdit.title}</label>
-                    <input
-                        ref={popoverInputRef}
-                        id="tf-weight-edit"
-                        aria-label={weightEdit.ariaLabel}
-                        aria-invalid={weightEdit.error ? true : undefined}
-                        aria-describedby={weightEdit.error ? 'tf-weight-edit-error' : weightEditNegative ? 'tf-weight-edit-warning' : undefined}
-                        className="tf-value-popover-input"
-                        // Text + decimal keypad: number inputs cannot select
-                        // their value, and the spinner is hidden anyway.
-                        // parseWeightInput validates on save.
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        spellCheck={false}
-                        value={weightEdit.value}
-                        placeholder={weightEdit.kind === 'heuristic' ? 'h(n) · empty clears' : 'weight'}
-                        onChange={(event) => setWeightEdit({ ...weightEdit, value: event.target.value, error: null })}
-                    />
+                    {weightEdit.kind === 'edge' ? (
+                        <>
+                            <label className="tf-value-popover-title" htmlFor="tf-weight-edit">{weightEdit.title}</label>
+                            <input
+                                ref={popoverInputRef}
+                                id="tf-weight-edit"
+                                aria-label={weightEdit.ariaLabel}
+                                aria-invalid={weightEdit.error ? true : undefined}
+                                aria-describedby={weightEdit.error ? 'tf-weight-edit-error' : weightEditNegative ? 'tf-weight-edit-warning' : undefined}
+                                className="tf-value-popover-input"
+                                // Text + decimal keypad: number inputs cannot select
+                                // their value, and the spinner is hidden anyway.
+                                // parseWeightInput validates on save.
+                                type="text"
+                                inputMode="decimal"
+                                autoComplete="off"
+                                spellCheck={false}
+                                value={weightEdit.value}
+                                placeholder="weight"
+                                onChange={(event) => setWeightEdit({ ...weightEdit, value: event.target.value, error: null })}
+                            />
+                        </>
+                    ) : (
+                        <>
+                            <p className="tf-value-popover-title">{weightEdit.title}</p>
+                            <div className="tf-value-popover-fields">
+                                <label className="tf-value-popover-field">
+                                    <span>g(n)</span>
+                                    <input
+                                        ref={popoverInputRef}
+                                        aria-label={`g(n) of node ${weightEdit.label}`}
+                                        aria-invalid={weightEdit.error ? true : undefined}
+                                        aria-describedby={weightEdit.error ? 'tf-weight-edit-error' : undefined}
+                                        className="tf-value-popover-input"
+                                        type="text"
+                                        inputMode="decimal"
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                        value={weightEdit.gValue}
+                                        placeholder="empty clears"
+                                        onChange={(event) => setWeightEdit({ ...weightEdit, gValue: event.target.value, error: null })}
+                                    />
+                                </label>
+                                <label className="tf-value-popover-field">
+                                    <span>h(n)</span>
+                                    <input
+                                        aria-label={`Heuristic h(n) of node ${weightEdit.label} for A*`}
+                                        aria-invalid={weightEdit.error ? true : undefined}
+                                        aria-describedby={weightEdit.error ? 'tf-weight-edit-error' : undefined}
+                                        className="tf-value-popover-input"
+                                        type="text"
+                                        inputMode="decimal"
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                        value={weightEdit.heuristic}
+                                        placeholder="empty clears"
+                                        onChange={(event) => setWeightEdit({ ...weightEdit, heuristic: event.target.value, error: null })}
+                                    />
+                                </label>
+                            </div>
+                            {!weightEdit.error && (
+                                <p className="tf-value-popover-note text-text-muted">
+                                    Your values — f = g + h shows in A*. Runs compute their own g.
+                                </p>
+                            )}
+                        </>
+                    )}
                     {weightEdit.error && (
                         <p id="tf-weight-edit-error" role="alert" className="tf-value-popover-note text-error">{weightEdit.error}</p>
                     )}

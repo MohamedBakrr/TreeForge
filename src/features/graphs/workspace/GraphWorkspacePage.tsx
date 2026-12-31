@@ -23,8 +23,10 @@ import {
     removeNode,
     setDirection,
     setEdgeWeight,
+    setNodeGValue,
     setNodeHeuristic,
     setNodeLabel,
+    setNodeValues,
 } from '../../../graphs/core/model';
 import { SeoHead } from '../../../app/SeoHead';
 import { CanvasLegend } from '../../../visualization/canvasChrome';
@@ -576,6 +578,13 @@ export function GraphWorkspacePage() {
                                         </div>
                                     </div>
                                 )}
+                                {customMode && (algorithm === 'ucs' || algorithm === 'dijkstra' || algorithm === 'astar')
+                                    && customModel.nodes.some((node) => node.gValue !== undefined) && (
+                                    <p className="text-xs leading-5 text-text-muted">
+                                        Your g(n) values show on the nodes{algorithm === 'astar' ? ' with f = g + h' : ''} for
+                                        comparison — the run computes its own g from Start and the edge weights.
+                                    </p>
+                                )}
                             </div>
                         </SettingsSection>
 
@@ -617,9 +626,10 @@ export function GraphWorkspacePage() {
                                     {selectedNode && (
                                         <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
                                             <p className="tf-eyebrow truncate">Node {selectedNode.label}</p>
-                                            <div className="grid grid-cols-2 gap-2">
-                                                <input aria-label="Node label" title="Label" className="tf-input" value={selectedNode.label} maxLength={3} onChange={(event) => { const result = setNodeLabel(customModel, selectedNode.id, event.target.value.toUpperCase()); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }} />
-                                                <input aria-label="Node heuristic" title="Heuristic h(n) for A*" className="tf-input" type="number" step="any" value={selectedNode.heuristic ?? ''} placeholder="h(n)" onChange={(event) => { const raw = event.target.value; const result = setNodeHeuristic(customModel, selectedNode.id, raw === '' ? undefined : Number(raw)); if (result.ok) editCustomModel(result.model); }} />
+                                            <div className="grid grid-cols-3 gap-2">
+                                                <input aria-label="Node label" title="Label" className="tf-input min-w-0" value={selectedNode.label} maxLength={3} onChange={(event) => { const result = setNodeLabel(customModel, selectedNode.id, event.target.value.toUpperCase()); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }} />
+                                                <input aria-label="Node g(n)" title="Your g(n) value for this node (display/comparison; runs compute their own g)" className="tf-input min-w-0" type="number" step="any" min={0} value={selectedNode.gValue ?? ''} placeholder="g(n)" onChange={(event) => { const raw = event.target.value; const result = setNodeGValue(customModel, selectedNode.id, raw === '' ? undefined : Number(raw)); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }} />
+                                                <input aria-label="Node heuristic" title="Heuristic h(n) for A*" className="tf-input min-w-0" type="number" step="any" value={selectedNode.heuristic ?? ''} placeholder="h(n)" onChange={(event) => { const raw = event.target.value; const result = setNodeHeuristic(customModel, selectedNode.id, raw === '' ? undefined : Number(raw)); if (result.ok) editCustomModel(result.model); }} />
                                             </div>
                                             <div className="flex items-center gap-1">
                                                 <button type="button" title="Set as start" aria-label="Set as start" className="tf-icon-btn" onClick={() => { setCustomStartId(selectedNode.id); setRun(null); }}><Play aria-hidden="true" size={15} /></button>
@@ -630,21 +640,31 @@ export function GraphWorkspacePage() {
                                     )}
                                     {(customModel.nodes.length > 0 || customModel.edges.length > 0) && (
                                         <details className="border-t border-white/10 pt-2">
-                                            <summary className="cursor-pointer text-[13px] text-text-secondary">All weights &amp; h(n)</summary>
-                                            <p className="mt-1 text-xs leading-5 text-text-muted">Tip: click an edge weight, or double-click a node/edge on the canvas.</p>
+                                            <summary className="cursor-pointer text-[13px] text-text-secondary">All weights, g(n) &amp; h(n)</summary>
+                                            <p className="mt-1 text-xs leading-5 text-text-muted">Tip: click an edge weight, or double-click a node for its g(n) / h(n). Empty clears a value.</p>
                                             <div className="tf-scroll mt-2 flex max-h-56 flex-col gap-1 overflow-y-auto pr-1">
                                                 {customModel.nodes.map((node) => (
-                                                    <label key={node.id} className="flex items-center gap-2 text-[13px]">
-                                                        <span className="w-16 shrink-0 font-mono">h({node.label})</span>
+                                                    <div key={node.id} className="flex items-center gap-2 text-[13px]">
+                                                        <span className="w-8 shrink-0 truncate font-mono">{node.label}</span>
+                                                        <input
+                                                            aria-label={`g(n) for node ${node.label}`}
+                                                            title={`Your g(n) for ${node.label}`}
+                                                            className="tf-input min-w-0 flex-1"
+                                                            type="number" step="any" min={0}
+                                                            value={node.gValue ?? ''}
+                                                            placeholder="g(n)"
+                                                            onChange={(event) => { const raw = event.target.value; const result = setNodeGValue(customModel, node.id, raw === '' ? undefined : Number(raw)); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }}
+                                                        />
                                                         <input
                                                             aria-label={`Heuristic for node ${node.label}`}
+                                                            title={`h(n) for ${node.label}`}
                                                             className="tf-input min-w-0 flex-1"
                                                             type="number" step="any" min={0}
                                                             value={node.heuristic ?? ''}
-                                                            placeholder="missing"
+                                                            placeholder="h(n)"
                                                             onChange={(event) => { const raw = event.target.value; const result = setNodeHeuristic(customModel, node.id, raw === '' ? undefined : Number(raw)); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }}
                                                         />
-                                                    </label>
+                                                    </div>
                                                 ))}
                                                 {customModel.edges.map((edge) => (
                                                     <label key={edge.id} className="flex items-center gap-2 text-[13px]">
@@ -818,7 +838,7 @@ export function GraphWorkspacePage() {
                                                 onEdgeActivate={handleEdgeActivate}
                                                 showHeuristics={algorithm === 'astar'}
                                                 onSetEdgeWeight={(edgeId, weight) => { const result = setEdgeWeight(customModel, edgeId, weight); if (result.ok) { editCustomModel(result.model); setEditorNotice('Edge weight updated.'); } else setEditorNotice(result.error); }}
-                                                onSetNodeHeuristic={(nodeId, heuristic) => { const result = setNodeHeuristic(customModel, nodeId, heuristic); if (result.ok) { editCustomModel(result.model); setEditorNotice(heuristic === undefined ? 'h(n) cleared.' : 'h(n) updated.'); } else setEditorNotice(result.error); }}
+                                                onSetNodeValues={(nodeId, values) => { const result = setNodeValues(customModel, nodeId, values); if (result.ok) { editCustomModel(result.model); setEditorNotice(values.gValue === undefined && values.heuristic === undefined ? 'g(n) / h(n) cleared.' : 'g(n) / h(n) updated.'); } else setEditorNotice(result.error); }}
                                                 onBackgroundActivate={() => {
                                                     setSelectedNodeId(null);
                                                     setSelectedNodeIds(new Set());
@@ -837,7 +857,7 @@ export function GraphWorkspacePage() {
                                             />
                                         )}
                                         <CanvasLegend text={customMode
-                                            ? 'click edge weight / double-click node to edit · drag empty space to marquee'
+                                            ? 'double-click node for g(n)/h(n) · click edge weight · marquee drag'
                                             : 'filled start · dashed goal · thick path'} />
                                     </figure>
                                 </div>

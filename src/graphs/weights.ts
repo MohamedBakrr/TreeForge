@@ -46,12 +46,51 @@ export function euclideanHeuristics(model: GraphModel, goalId: GraphNodeId): Gra
 
 export type WeightParse = { ok: true; value: number } | { ok: false; error: string };
 
-/** Parse a user-typed weight/heuristic. Decimals allowed; h(n) must be ≥ 0. */
-export function parseWeightInput(raw: string, kind: 'edge' | 'heuristic'): WeightParse {
+/** Parse a user-typed weight/g(n)/h(n). Decimals allowed; g(n) and h(n) must be ≥ 0. */
+export function parseWeightInput(raw: string, kind: 'edge' | 'heuristic' | 'g'): WeightParse {
     const trimmed = raw.trim();
-    if (trimmed === '') return { ok: false, error: kind === 'edge' ? 'Enter a weight.' : 'Enter an h(n) value, or clear it in the list.' };
+    if (trimmed === '') {
+        return {
+            ok: false,
+            error: kind === 'edge'
+                ? 'Enter a weight.'
+                : `Enter an ${kind === 'g' ? 'g(n)' : 'h(n)'} value, or leave it empty to clear it.`,
+        };
+    }
     const value = Number(trimmed);
     if (!Number.isFinite(value)) return { ok: false, error: 'That is not a number.' };
-    if (kind === 'heuristic' && value < 0) return { ok: false, error: 'h(n) must be non-negative.' };
+    if (kind !== 'edge' && value < 0) {
+        return { ok: false, error: `${kind === 'g' ? 'g(n)' : 'h(n)'} must be non-negative.` };
+    }
     return { ok: true, value };
+}
+
+export type NodeValuesParse =
+    | { ok: true; gValue: number | undefined; heuristic: number | undefined }
+    | { ok: false; error: string };
+
+/**
+ * Parse the node popover's g(n) + h(n) fields together. An empty field
+ * clears that value; a filled field must be a finite, non-negative number.
+ */
+export function parseNodeValues(gRaw: string, hRaw: string): NodeValuesParse {
+    const parse = (raw: string, kind: 'g' | 'heuristic'): number | undefined | string => {
+        if (raw.trim() === '') return undefined;
+        const parsed = parseWeightInput(raw, kind);
+        return parsed.ok ? parsed.value : parsed.error;
+    };
+    const gValue = parse(gRaw, 'g');
+    if (typeof gValue === 'string') return { ok: false, error: gValue };
+    const heuristic = parse(hRaw, 'heuristic');
+    if (typeof heuristic === 'string') return { ok: false, error: heuristic };
+    return { ok: true, gValue, heuristic };
+}
+
+/**
+ * f(n) = g(n) + h(n) from the user's own entered values, or undefined when
+ * either is missing. Display only — a run computes its own g and f.
+ */
+export function manualF(node: GraphNode): number | undefined {
+    if (node.gValue === undefined || node.heuristic === undefined) return undefined;
+    return Math.round((node.gValue + node.heuristic) * 100) / 100;
 }
