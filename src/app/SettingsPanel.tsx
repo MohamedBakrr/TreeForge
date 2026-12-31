@@ -31,7 +31,7 @@ export function SettingsPanelToggle({
             onClick={onToggle}
             aria-expanded={open}
             aria-controls={panelId}
-            className="tf-button tf-button-secondary min-h-10 shrink-0 px-3 text-sm"
+            className="tf-tool-btn shrink-0"
         >
             {open
                 ? <><PanelLeftClose aria-hidden="true" size={15} /> Hide settings</>
@@ -95,7 +95,7 @@ export function SettingsPanel({ id, open, onClose, label, className = '', childr
                     'fixed inset-y-0 left-0 z-50 w-[min(88vw,360px)] overflow-y-auto shadow-[0_24px_60px_rgb(0_0_0/55%)] transition-[transform,visibility] duration-200',
                     open ? 'visible translate-x-0' : 'invisible -translate-x-full',
                     // Desktop sidebar column; hidden removes it from the grid.
-                    'lg:static lg:z-auto lg:w-auto lg:translate-x-0 lg:shadow-none',
+                    'lg:static lg:z-auto lg:h-full lg:min-h-0 lg:w-auto lg:overflow-y-auto lg:translate-x-0 lg:shadow-none',
                     open ? 'lg:block' : 'lg:hidden',
                     className,
                 ].join(' ')}
@@ -112,7 +112,7 @@ export function SettingsPanel({ id, open, onClose, label, className = '', childr
                             document.getElementById(`${id}-toggle`)?.focus();
                         }}
                         aria-label="Hide settings panel"
-                        className="inline-flex h-9 w-9 items-center justify-center border border-border-main text-text-secondary transition-colors hover:text-text-primary"
+                        className="tf-tool-btn h-9 w-9 !p-0"
                     >
                         <X aria-hidden="true" size={16} />
                     </button>

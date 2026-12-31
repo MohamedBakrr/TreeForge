@@ -70,9 +70,14 @@ export function GraphEditorCanvas({
         if (!svg) return null;
         const rect = svg.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return null;
+        // The SVG uses preserveAspectRatio="xMidYMid meet": account for the
+        // letterbox so clicks land where the user points at any stage size.
+        const scale = Math.min(rect.width / EDITOR_WIDTH, rect.height / EDITOR_HEIGHT);
+        const offsetX = (rect.width - EDITOR_WIDTH * scale) / 2;
+        const offsetY = (rect.height - EDITOR_HEIGHT * scale) / 2;
         return {
-            x: Math.round(((event.clientX - rect.left) / rect.width) * EDITOR_WIDTH),
-            y: Math.round(((event.clientY - rect.top) / rect.height) * EDITOR_HEIGHT),
+            x: Math.round((event.clientX - rect.left - offsetX) / scale),
+            y: Math.round((event.clientY - rect.top - offsetY) / scale),
         };
     };
 
@@ -108,7 +113,7 @@ export function GraphEditorCanvas({
         <svg
             ref={svgRef}
             viewBox={`0 0 ${EDITOR_WIDTH} ${EDITOR_HEIGHT}`}
-            className="h-auto w-full touch-none select-none"
+            className="h-full w-full touch-none select-none"
             role="application"
             aria-label={`Graph editor canvas. ${model.nodes.length} nodes, ${model.edges.length} edges. Current tool: ${tool}.`}
             onPointerMove={handlePointerMove}

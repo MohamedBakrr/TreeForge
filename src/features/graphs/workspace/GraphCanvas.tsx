@@ -51,7 +51,7 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
     return (
         <svg
             viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`}
-            className="h-auto w-full"
+            className="h-full w-full"
             role="img"
             aria-label={`Graph canvas: ${title}`}
         >

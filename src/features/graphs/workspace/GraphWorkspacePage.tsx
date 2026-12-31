@@ -1,7 +1,7 @@
 import { ArrowLeft, Eraser, MousePointer2, Plus, RotateCcw, Spline, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { SiteFooter, SiteHeader } from '../../../app/SiteChrome';
+import { RepositoryLink } from '../../../app/RepositoryLink';
 import { SettingsPanel, SettingsPanelToggle } from '../../../app/SettingsPanel';
 import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
 import {
@@ -328,30 +328,39 @@ export function GraphWorkspacePage() {
     const needsGoal = searchMode && ALGORITHM_REQUIREMENTS[algorithm].needsGoal;
 
     return (
-        <div className="min-h-screen bg-main-bg text-text-primary">
+        <div className="tf-app-shell text-text-primary">
             <SeoHead
                 title="Graph & Game Tree Algorithm Workspace | TreeForge"
                 description="Run DFS, BFS, UCS, Dijkstra, A*, minimax, and alpha-beta on built-in examples and step through every event."
                 path="/workspace/graphs"
             />
-            <SiteHeader />
-
-            <main className="mx-auto max-w-[1280px] px-[var(--page-gutter)] pb-20">
-                <header className="flex flex-wrap items-end justify-between gap-5 border-b border-border-main py-10 md:py-14">
-                    <div>
-                        <p className="tf-eyebrow text-accent-lime">GRAPH WORKSPACE</p>
-                        <h1 className="mt-3 text-4xl tracking-[-0.055em] md:text-6xl">Watch the frontier move.</h1>
+            <header className="tf-app-header">
+                <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                    <Link to="/" aria-label="Back to TreeForge home" className="tf-tool-btn h-9 w-9 shrink-0 !p-0">
+                        <ArrowLeft aria-hidden="true" size={16} />
+                    </Link>
+                    <span className="hidden text-xs font-semibold tracking-[0.18em] sm:inline">TREEFORGE</span>
+                    <span className="h-5 w-px bg-white/10" />
+                    <div className="min-w-0">
+                        <h1 className="truncate text-sm font-medium tracking-tight sm:text-base">Watch the frontier move.</h1>
+                        <p className="hidden truncate text-xs text-text-muted md:block">
+                            Graph workspace · run an algorithm, build your own graph, or convert it to a tree
+                        </p>
                     </div>
-                    <p className="max-w-md text-sm leading-6 text-text-secondary">
-                        Run an algorithm on a built-in example — or build your own graph node by node — then step
-                        through the event trace, or convert the graph into a BFS, DFS, or minimum spanning tree.
-                        Prefer a free-form tree? <Link to="/workspace/custom" className="font-medium text-accent-lime hover:text-accent-lime-hover">Build your own tree</Link>.
-                    </p>
-                </header>
+                </div>
+                <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-1 sm:gap-2">
+                    <Link to="/learn" className="tf-nav-link hidden sm:inline-block">Learn</Link>
+                    <Link to="/workspace/bst" className="tf-nav-link hidden md:inline-block">Tree workspace</Link>
+                    <Link to="/workspace/custom" className="tf-nav-link hidden md:inline-block">My own tree</Link>
+                    <RepositoryLink />
+                </nav>
+            </header>
+
+            <main className="flex min-h-0 flex-1 flex-col">
 
                 <div
-                    className={`relative mt-8 grid gap-6 ${settingsOpen
-                        ? 'lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]'
+                    className={`tf-workspace-grid ${settingsOpen
+                        ? 'lg:grid-cols-[340px_minmax(0,1fr)]'
                         : 'lg:grid-cols-[minmax(0,1fr)]'}`}
                 >
                     <SettingsPanel
@@ -359,7 +368,7 @@ export function GraphWorkspacePage() {
                         open={settingsOpen}
                         onClose={() => setSettingsOpen(false)}
                         label="Graph workspace settings"
-                        className="tf-panel self-start p-4 sm:p-5 lg:sticky lg:top-24 lg:max-h-[calc(100svh-7rem)]"
+                        className="tf-settings border-r border-white/10 p-4 lg:p-5"
                     >
                         <section aria-labelledby="run-setup-title">
                             <p id="run-setup-title" className="tf-eyebrow">RUN SETUP</p>
@@ -756,19 +765,41 @@ export function GraphWorkspacePage() {
                         )}
                     </SettingsPanel>
 
-                    <div className="flex min-w-0 flex-col gap-6">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="tf-stage">
+                        <div className="tf-float tf-float-toolbar">
                             <SettingsPanelToggle
                                 open={settingsOpen}
                                 onToggle={() => setSettingsOpen((open) => !open)}
                                 panelId="graph-workspace-settings"
                             />
-                            <span className="font-mono text-[11px] uppercase text-text-muted">
-                                {settingsOpen ? 'Hide settings for a wider canvas' : 'Canvas expanded · playback stays below'}
+                            <span className="hidden border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
+                                {customMode ? 'Your graph' : exampleTitle}
                             </span>
                         </div>
+                        {customMode && !activeConversion && (
+                            <div className="tf-float tf-vtoolbar" role="group" aria-label="Canvas editor tools">
+                                {([
+                                    ['move', 'Move / select', MousePointer2],
+                                    ['add-node', 'Add node', Plus],
+                                    ['add-edge', 'Add edge', Spline],
+                                    ['delete', 'Delete', Trash2],
+                                ] as const).map(([id, label, Icon]) => (
+                                    <button
+                                        key={id}
+                                        type="button"
+                                        title={label}
+                                        aria-label={label}
+                                        aria-pressed={tool === id}
+                                        onClick={() => { setTool(id); setConnectFromId(null); setEditorNotice(null); }}
+                                        className="tf-tool-btn"
+                                    >
+                                        <Icon aria-hidden="true" size={17} />
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                         {activeConversion ? (
-                            <section aria-labelledby="converted-title" className="tf-panel p-4 sm:p-5">
+                            <section aria-labelledby="converted-title" className="absolute inset-0 overflow-y-auto p-3 pt-20 sm:p-5 sm:pt-20">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <div>
                                         <p id="converted-title" className="tf-eyebrow">CONVERTED TREE</p>
@@ -786,13 +817,13 @@ export function GraphWorkspacePage() {
                                     </button>
                                 </div>
 
-                                <figure className="tf-canvas-bg mt-4 rounded-2xl border border-border-main p-3">
+                                <figure className="mt-4 h-[52dvh] min-h-72">
                                     <GraphTreeCanvas
                                         conversion={activeConversion}
                                         labels={labelMap}
                                         showNonTreeEdges={showNonTreeEdges}
                                     />
-                                    <figcaption className="mt-3 font-mono text-[11px] leading-5 text-text-muted">
+                                    <figcaption className="tf-legend">
                                         solid lime = tree edge (weight beside it) · dashed violet = non-tree edge with its classification
                                     </figcaption>
                                 </figure>
@@ -859,15 +890,12 @@ export function GraphWorkspacePage() {
                             </section>
                         ) : (
                             <>
-                        <section aria-labelledby="canvas-title" className="tf-panel p-4 sm:p-5">
-                            <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                <p id="canvas-title" className="tf-eyebrow">LIVE CANVAS</p>
-                                <p className="font-mono text-xs text-text-muted">{customMode ? 'Your graph' : exampleTitle}</p>
-                            </div>
+                        <section aria-labelledby="canvas-title" className="absolute inset-0">
+                            <p id="canvas-title" className="sr-only">Live canvas</p>
 
                             {searchMode && activeModel && (
-                                <div className={`mt-4 grid gap-4 ${customMode ? 'xl:grid-cols-[1.55fr_1fr]' : 'xl:grid-cols-2'}`}>
-                                    <figure className="tf-canvas-bg rounded-2xl border border-border-main p-3">
+                                <div className="absolute inset-0 flex">
+                                    <figure className="relative min-w-0 flex-1">
                                         {customMode ? (
                                             <GraphEditorCanvas
                                                 model={customModel}
@@ -898,28 +926,29 @@ export function GraphWorkspacePage() {
                                                 state={playbackState}
                                             />
                                         )}
-                                        <figcaption className="mt-3 font-mono text-[11px] leading-5 text-text-muted">
+                                        <figcaption className="tf-legend">
                                             {customMode
                                                 ? 'lime = start / current · dashed ring = goal · cyan = selected · thick lime = final path'
                                                 : 'filled = start · dashed ring = goal · lime = current / relaxed · thick = final path'}
                                         </figcaption>
                                     </figure>
-                                    <figure className="tf-canvas-bg rounded-2xl border border-border-main p-3">
+                                    <figure className="relative hidden w-[300px] shrink-0 border-l border-white/10 bg-[#0b0f0c]/80 backdrop-blur-md md:block xl:w-[340px]">
+                                        <p className="tf-eyebrow absolute left-3 top-3 z-10">DISCOVERY TREE</p>
                                         <OccurrenceTreeCanvas
                                             tree={playback.timeline.treeAt(playback.index)}
                                             labels={labelMap}
                                             state={playbackState}
                                         />
-                                        <figcaption className="mt-3 font-mono text-[11px] leading-5 text-text-muted">
+                                        <figcaption className="tf-legend">
                                             one node per discovery event — skips never appear in this tree
                                         </figcaption>
                                     </figure>
                                 </div>
                             )}
                             {!searchMode && gameTree && (
-                                <figure className="tf-canvas-bg mt-4 rounded-2xl border border-border-main p-3">
+                                <figure className="absolute inset-0">
                                     <GameTreeCanvas tree={gameTree} title={exampleTitle} state={playbackState} />
-                                    <figcaption className="mt-3 font-mono text-[11px] leading-5 text-text-muted">
+                                    <figcaption className="tf-legend">
                                         v = utility or propagated value · α β = moving bounds · dashed = pruned or unread
                                     </figcaption>
                                 </figure>
@@ -932,8 +961,8 @@ export function GraphWorkspacePage() {
                             )}
                         </section>
 
-                        <div className="grid items-start gap-6 xl:grid-cols-[1.15fr_1fr]">
-                        <section aria-labelledby="playback-title" className="tf-panel p-4 sm:p-5">
+                        <div className="tf-float tf-dock !max-h-[38dvh]"><div className="grid items-start gap-5 xl:grid-cols-[1.15fr_1fr_1.2fr]">
+                        <section aria-labelledby="playback-title">
                             <p id="playback-title" className="tf-eyebrow">PLAYBACK</p>
                             <PlaybackControls playback={playback} className="mt-3" />
                             {searchMode && (
@@ -959,7 +988,7 @@ export function GraphWorkspacePage() {
                             )}
                         </section>
 
-                        <section aria-labelledby="result-title" className="tf-panel p-4 sm:p-5">
+                        <section aria-labelledby="result-title">
                             <p id="result-title" className="tf-eyebrow">RESULT</p>
                             {!run && (
                                 <p className="mt-2 text-sm leading-6 text-text-muted">
@@ -969,9 +998,8 @@ export function GraphWorkspacePage() {
                             {searchRun && <SearchResultSummary run={searchRun} labels={labelMap} done={done} />}
                             {gameRun && <GameResultSummary run={gameRun} tree={gameTree} done={done} />}
                         </section>
-                        </div>
 
-                        <section aria-labelledby="trace-title" className="tf-panel p-4 sm:p-5">
+                        <section aria-labelledby="trace-title">
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
                                 <p id="trace-title" className="tf-eyebrow">EVENT TRACE</p>
                                 <p className="font-mono text-xs text-text-muted">{events.length} events</p>
@@ -981,7 +1009,7 @@ export function GraphWorkspacePage() {
                                     No run yet — press Run algorithm to record a trace.
                                 </p>
                             ) : (
-                                <ol className="mt-3 max-h-80 divide-y divide-border-main overflow-y-auto">
+                                <ol className="mt-3 max-h-44 divide-y divide-white/5 overflow-y-auto">
                                     {events.map((event, position) => {
                                         const isCurrent = position === playback.index;
                                         return (
@@ -1005,20 +1033,19 @@ export function GraphWorkspacePage() {
                                 </ol>
                             )}
                         </section>
+                        </div></div>
 
                             </>
                         )}
 
-                        <p className="text-sm leading-6 text-text-secondary">
-                            Want the rules behind what you are watching?
-                            <Link to="/learn" className="ml-1 font-medium text-accent-lime hover:text-accent-lime-hover">
-                                Read the algorithm chapters in the learning guide
-                            </Link>.
+                        <p className="tf-float tf-float-chip hidden xl:block">
+                            <Link to="/learn" className="font-medium text-accent-lime hover:text-accent-lime-hover">
+                                Algorithm chapters →
+                            </Link>
                         </p>
                     </div>
                 </div>
             </main>
-            <SiteFooter />
         </div>
     );
 }
