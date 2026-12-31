@@ -147,13 +147,14 @@ export function GraphEditorCanvas({
             {model.nodes.length === 0 && (
                 <text
                     x={EDITOR_WIDTH / 2}
-                    y={EDITOR_HEIGHT / 2}
+                    y={EDITOR_HEIGHT / 2 - 12}
                     textAnchor="middle"
                     fill="#8b9484"
                     fontSize="17"
                     fontFamily="Inter, sans-serif"
                 >
-                    Empty graph — choose “Add node”, then click anywhere to place your first vertex.
+                    <tspan x={EDITOR_WIDTH / 2} dy="0">Empty graph — choose “Add node”,</tspan>
+                    <tspan x={EDITOR_WIDTH / 2} dy="24">then click anywhere to place your first vertex.</tspan>
                 </text>
             )}
 
@@ -208,13 +209,14 @@ export function GraphEditorCanvas({
                         />
                         {(showWeights || isSelected) && (
                             <text
-                                x={(source.x + target.x) / 2}
-                                y={(source.y + target.y) / 2 - 9}
+                                x={(source.x + target.x) / 2 + (-dy / length) * 12}
+                                y={(source.y + target.y) / 2 + (dx / length) * 12}
                                 fill={onPath ? '#c4ff68' : isSelected ? '#6ee7d8' : '#b3bbae'}
                                 fontFamily="'JetBrains Mono', monospace"
                                 fontSize="13"
                                 fontWeight="600"
                                 textAnchor="middle"
+                                dominantBaseline="middle"
                                 paintOrder="stroke"
                                 stroke="#0a0e0b"
                                 strokeWidth="5"
@@ -303,6 +305,10 @@ export function GraphEditorCanvas({
                                 fontSize="11"
                                 fontWeight="700"
                                 textAnchor="middle"
+                                paintOrder="stroke"
+                                stroke="#0a0e0b"
+                                strokeWidth="3"
+                                strokeLinejoin="round"
                                 pointerEvents="none"
                             >
                                 start
@@ -317,6 +323,10 @@ export function GraphEditorCanvas({
                                 fontSize="11"
                                 fontWeight="700"
                                 textAnchor="middle"
+                                paintOrder="stroke"
+                                stroke="#0a0e0b"
+                                strokeWidth="3"
+                                strokeLinejoin="round"
                                 pointerEvents="none"
                             >
                                 goal
@@ -330,6 +340,10 @@ export function GraphEditorCanvas({
                                 fontFamily="'JetBrains Mono', monospace"
                                 fontSize="11"
                                 textAnchor="middle"
+                                paintOrder="stroke"
+                                stroke="#0a0e0b"
+                                strokeWidth="3"
+                                strokeLinejoin="round"
                                 pointerEvents="none"
                             >
                                 {metricParts.join(' ')}

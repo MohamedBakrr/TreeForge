@@ -125,6 +125,10 @@ export function GameTreeCanvas({ tree, title, state }: GameTreeCanvasProps) {
                                 fontFamily="ui-monospace, monospace"
                                 fontSize="10"
                                 textAnchor="end"
+                                paintOrder="stroke"
+                                stroke="#0a0e0b"
+                                strokeWidth="3"
+                                strokeLinejoin="round"
                             >
                                 {node.player === 'max' ? 'MAX' : 'MIN'}
                             </text>
@@ -158,6 +162,10 @@ export function GameTreeCanvas({ tree, title, state }: GameTreeCanvasProps) {
                                 fontSize="12"
                                 fontWeight="600"
                                 textAnchor="middle"
+                                paintOrder="stroke"
+                                stroke="#0a0e0b"
+                                strokeWidth="3"
+                                strokeLinejoin="round"
                             >
                                 v={formatMetric(value)}
                             </text>
@@ -170,6 +178,10 @@ export function GameTreeCanvas({ tree, title, state }: GameTreeCanvasProps) {
                                 fontFamily="ui-monospace, monospace"
                                 fontSize="10"
                                 textAnchor="middle"
+                                paintOrder="stroke"
+                                stroke="#0a0e0b"
+                                strokeWidth="3"
+                                strokeLinejoin="round"
                             >
                                 {boundParts.join(' ')}
                             </text>

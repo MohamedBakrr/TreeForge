@@ -21,7 +21,8 @@ import { Link } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
 import { RepositoryLink } from '../../../app/RepositoryLink';
 import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
-import { OutputPanel, OutputPanelToggle, OutputSection, TraceList, TracePlaybackControls, workspaceGridClass } from '../../../app/OutputPanel';
+import { OutputPanel, OutputPanelToggle, OutputSection, TraceList, TracePlaybackControls } from '../../../app/OutputPanel';
+import { OUTPUT_PANEL_WIDTH, SETTINGS_PANEL_WIDTH, useResizablePanel, workspaceGridStyle } from '../../../app/panelResize';
 import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
 import {
     CUSTOM_TRAVERSAL_LABELS,
@@ -75,6 +76,8 @@ export function CustomTreeWorkspacePage() {
     const [persistenceError, setPersistenceError] = useState<string | null>(initial.error);
     const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
     const [outputOpen, setOutputOpen] = useState(false);
+    const settingsPanel = useResizablePanel(SETTINGS_PANEL_WIDTH);
+    const outputPanel = useResizablePanel(OUTPUT_PANEL_WIDTH);
 
     // The output sidebar auto-opens on every run; on mobile it is a drawer,
     // so it replaces the settings drawer instead of stacking over it.
@@ -267,7 +270,7 @@ export function CustomTreeWorkspacePage() {
                     <h1 className="truncate text-sm font-medium tracking-tight sm:text-base">
                         Build your own tree
                     </h1>
-                    <span className="border-l border-border-main pl-3 font-mono text-xs uppercase text-text-muted">general</span>
+                    <span className="hidden shrink-0 border-l border-border-main pl-3 font-mono text-xs uppercase text-text-muted sm:inline">general</span>
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-3 sm:gap-5">
                     <Link to="/learn" aria-label="Learn" title="Learn" className="tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
@@ -278,7 +281,10 @@ export function CustomTreeWorkspacePage() {
             </header>
 
             <main
-                className={`tf-workspace-grid ${workspaceGridClass(settingsOpen, outputOpen)}`}
+                className="tf-workspace-grid"
+                data-settings-open={settingsOpen}
+                data-output-open={outputOpen}
+                style={workspaceGridStyle(settingsPanel.width, outputPanel.width)}
             >
                 <SettingsPanel
                     id={PANEL_ID}
@@ -286,6 +292,7 @@ export function CustomTreeWorkspacePage() {
                     onClose={() => setSettingsOpen(false)}
                     label="Custom tree settings"
                     className="tf-settings border-r border-white/10 p-3"
+                    resize={settingsPanel.resize}
                 >
                     <p className="flex shrink-0 items-center gap-2 px-1 font-mono text-[11px] text-text-muted" title="Saved on this device">
                         {stats.nodeCount} nodes · {stats.levels} levels · {stats.leafCount} leaves
@@ -312,7 +319,7 @@ export function CustomTreeWorkspacePage() {
                             )}
                             <button type="submit" className="tf-button tf-button-primary mt-2 min-h-10 w-full">
                                 <Plus aria-hidden="true" size={15} />
-                                {parentForNewNode ? `Add child to ${parentForNewNode.value}` : 'Add root'}
+                                <span className="min-w-0 wrap-break-word">{parentForNewNode ? `Add child to ${parentForNewNode.value}` : 'Add root'}</span>
                             </button>
                         </form>
 
@@ -449,7 +456,7 @@ export function CustomTreeWorkspacePage() {
                                 onToggle={toggleSettings}
                                 panelId={PANEL_ID}
                             />
-                            <h2 className="text-sm font-medium">My tree</h2>
+                            <h2 className="truncate text-sm font-medium">My tree</h2>
                         </div>
                         <span className="hidden min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
                             {run
@@ -482,7 +489,7 @@ export function CustomTreeWorkspacePage() {
                                 <button
                                     type="button"
                                     onClick={() => setSettingsOpen(true)}
-                                    className="tf-float tf-tool-btn absolute left-3 top-20 z-20 text-xs"
+                                    className="tf-float tf-tool-btn absolute left-3 top-20 z-20 max-w-[calc(100%-1.5rem)] truncate text-xs"
                                 >
                                     Node {selectedNode.value}
                                 </button>
@@ -498,6 +505,7 @@ export function CustomTreeWorkspacePage() {
                     onClose={() => setOutputOpen(false)}
                     label="Custom tree output and trace"
                     meta={run ? `${stepIndex + 1} / ${steps.length}` : 'No run'}
+                    resize={outputPanel.resize}
                 >
                     <TracePlaybackControls
                         index={stepIndex}

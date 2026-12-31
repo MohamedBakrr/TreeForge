@@ -38,14 +38,12 @@
     }
 
     html {
-        min-width: 320px;
         min-height: 100%;
         scroll-behavior: smooth;
         background: var(--color-main-bg);
     }
 
     body {
-        min-width: 320px;
         min-height: 100vh;
         margin: 0;
         overflow-x: hidden;
@@ -342,4 +340,76 @@
     .tf-scroll { scrollbar-width:thin; scrollbar-color:#2c372f transparent; }
     .tf-scroll::-webkit-scrollbar{ width:6px; height:6px; }
     .tf-scroll::-webkit-scrollbar-thumb{ border:none; }
+}
+
+@layer components {
+    /* --- Resizable workspace panels + overflow guards --- */
+    /* Desktop grid columns come from the stored panel widths (CSS vars set
+       by workspaceGridStyle), capped against the viewport so the canvas
+       always keeps a usable share even at 1024px with both panels wide. */
+    @media (min-width: 1024px) {
+        .tf-workspace-grid[data-settings-open="true"][data-output-open="true"] {
+            grid-template-columns:
+                clamp(240px, var(--tf-settings-panel-width, 300px), min(480px, 34vw))
+                minmax(0, 1fr)
+                clamp(260px, var(--tf-output-panel-width, 340px), min(560px, 38vw));
+        }
+        .tf-workspace-grid[data-settings-open="true"][data-output-open="false"] {
+            grid-template-columns:
+                clamp(240px, var(--tf-settings-panel-width, 300px), min(480px, 42vw))
+                minmax(0, 1fr);
+        }
+        .tf-workspace-grid[data-settings-open="false"][data-output-open="true"] {
+            grid-template-columns:
+                minmax(0, 1fr)
+                clamp(260px, var(--tf-output-panel-width, 340px), min(560px, 46vw));
+        }
+    }
+    .tf-panel-resize-handle { cursor: col-resize; outline: none; }
+    .tf-panel-resize-line {
+        position: absolute; top: 0; bottom: 0; left: 50%; width: 2px;
+        transform: translateX(-50%); border-radius: 999px;
+        background: transparent; transition: background-color 140ms ease;
+    }
+    .tf-panel-resize-grip {
+        position: absolute; top: 50%; left: 50%;
+        display: flex; width: 14px; height: 38px;
+        align-items: center; justify-content: center;
+        transform: translate(-50%, -50%);
+        border: 1px solid rgb(255 255 255 / 12%); border-radius: 999px;
+        background: rgb(16 20 17 / 92%); color: var(--color-text-muted);
+        opacity: 0; transition: opacity 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    .tf-panel-resize-handle:hover .tf-panel-resize-line,
+    .tf-panel-resize-handle:focus-visible .tf-panel-resize-line,
+    .tf-panel-resize-handle[data-dragging] .tf-panel-resize-line {
+        background: rgb(196 255 104 / 55%);
+    }
+    .tf-panel-resize-handle:hover .tf-panel-resize-grip,
+    .tf-panel-resize-handle:focus-visible .tf-panel-resize-grip,
+    .tf-panel-resize-handle[data-dragging] .tf-panel-resize-grip {
+        opacity: 1; color: var(--color-accent-lime);
+        border-color: rgb(196 255 104 / 45%);
+    }
+    .tf-panel-resize-handle:focus-visible .tf-panel-resize-grip {
+        box-shadow: var(--focus-ring);
+    }
+    /* Narrow panels: fields shrink instead of pushing past the edge. */
+    .tf-field { min-width: 0; }
+    .tf-field > span { min-width: 0; }
+    .tf-field .tf-select, .tf-field .tf-input { flex: 1 1 auto; min-width: 0; }
+    .tf-input, .tf-select { min-width: 0; max-width: 100%; }
+    .tf-chip { max-width: 100%; overflow-wrap: anywhere; }
+    .tf-button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+    .tf-button > svg { flex-shrink: 0; }
+    .tf-acc > summary { min-width: 0; }
+    .tf-acc-body { min-width: 0; overflow-wrap: break-word; }
+    /* Legend pill: readable over the canvas, wraps inside the stage. */
+    .tf-legend {
+        border: 1px solid rgb(255 255 255 / 9%); border-radius: 10px;
+        background: rgb(10 13 11 / 82%); padding: .3rem .6rem;
+        backdrop-filter: blur(10px); overflow-wrap: break-word;
+    }
+    /* Editor tool rail never runs into the top toolbar or legend. */
+    .tf-vtoolbar { max-height: calc(100% - 10rem); overflow-y: auto; }
 }

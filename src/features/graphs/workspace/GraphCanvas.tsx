@@ -110,12 +110,13 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
                         />
                         {showWeights && (
                             <text
-                                x={(source.x + target.x) / 2}
-                                y={(source.y + target.y) / 2 - 8}
+                                x={(source.x + target.x) / 2 + (-(target.y - source.y) / (Math.hypot(target.x - source.x, target.y - source.y) || 1)) * 11}
+                                y={(source.y + target.y) / 2 + ((target.x - source.x) / (Math.hypot(target.x - source.x, target.y - source.y) || 1)) * 11}
                                 fill={onPath ? '#c4ff68' : '#a0a49d'}
                                 fontFamily="ui-monospace, monospace"
                                 fontSize="12"
                                 textAnchor="middle"
+                                dominantBaseline="middle"
                                 paintOrder="stroke"
                                 stroke="#0d0f0e"
                                 strokeWidth="4"
@@ -150,6 +151,10 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
                                 fontFamily="ui-monospace, monospace"
                                 fontSize="10"
                                 textAnchor="middle"
+                                paintOrder="stroke"
+                                stroke="#0d0f0e"
+                                strokeWidth="3"
+                                strokeLinejoin="round"
                             >
                                 start
                             </text>
@@ -193,6 +198,10 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
                                 fontFamily="ui-monospace, monospace"
                                 fontSize="11"
                                 textAnchor="middle"
+                                paintOrder="stroke"
+                                stroke="#0d0f0e"
+                                strokeWidth="3"
+                                strokeLinejoin="round"
                             >
                                 {metricParts.join(' ')}
                             </text>

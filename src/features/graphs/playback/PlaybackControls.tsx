@@ -88,11 +88,11 @@ export function PlaybackControls({ playback, className = '' }: PlaybackControlsP
                         ))}
                     </select>
                 </label>
-                <span className="ml-auto shrink-0 font-mono text-xs text-text-muted">
+                <span className="ml-auto max-w-full truncate font-mono text-xs text-text-muted" title={state.current?.type ?? 'ready'}>
                     {state.current?.type ?? 'ready'} · {stepLabel}
                 </span>
             </div>
-            <p role="status" aria-live="polite" className="mt-1.5 line-clamp-2 text-[13px] leading-5 text-text-secondary" title={state.current?.message ?? undefined}>
+            <p role="status" aria-live="polite" className="mt-1.5 line-clamp-2 wrap-break-word text-[13px] leading-5 text-text-secondary" title={state.current?.message ?? undefined}>
                 {state.current?.message ?? 'Press Run to start.'}
             </p>
         </div>
