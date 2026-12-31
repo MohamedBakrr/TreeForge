@@ -293,7 +293,9 @@
     .tf-app-header { display:flex; height:3rem; flex-shrink:0; align-items:center; justify-content:space-between; gap:.75rem; border-bottom:1px solid rgb(255 255 255 / 7%); background:rgb(10 13 11 / 92%); padding:0 .75rem; backdrop-filter:blur(12px); z-index:30; }
     @media (min-width:640px){ .tf-app-header{ padding:0 1rem; } }
     .tf-workspace-grid { position:relative; display:grid; flex:1; min-height:0; grid-template-columns:minmax(0,1fr); }
-    .tf-stage { position:relative; display:flex; min-width:0; min-height:0; flex-direction:column; overflow:hidden; background-color:#090c0a; background-image:radial-gradient(circle, rgb(244 246 239 / 10%) 1px, transparent 1.15px); background-size:24px 24px; }
+    /* Dot grid is painted per-canvas (DotBackground) so it pans/zooms with
+       the camera; the stage keeps only the base colour + ambient glow. */
+    .tf-stage { position:relative; display:flex; min-width:0; min-height:0; flex-direction:column; overflow:hidden; background-color:#090c0a; }
     .tf-stage::before { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(900px 480px at 70% -10%, rgb(196 255 104 / 6%), transparent 60%), radial-gradient(700px 420px at 0% 110%, rgb(110 231 216 / 4%), transparent 55%); }
     .tf-float { position:absolute; z-index:20; border:1px solid rgb(255 255 255 / 9%); border-radius:14px; background:rgb(16 20 17 / 88%); box-shadow:0 12px 36px rgb(0 0 0 / 42%); backdrop-filter:blur(14px); }
     .tf-float-toolbar { top:.75rem; left:.75rem; display:flex; max-width:calc(100% - 1.5rem); align-items:center; gap:.5rem; padding:.375rem; }

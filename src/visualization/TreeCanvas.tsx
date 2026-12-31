@@ -1,76 +1,138 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { BinaryTreeNode, NodeId } from '../trees/core/types';
 import { calculateBinaryTreeLayout } from './layout/tree-layout';
+import {
+    isEditableTarget,
+    useCanvasTool,
+    useCanvasViewport,
+} from './canvasViewport';
+import {
+    CanvasControls,
+    DotBackground,
+    MarqueeRect,
+    SelectionBar,
+} from './canvasChrome';
+import {
+    Point,
+    Rect,
+    applyMarqueeSelection,
+    boundsOfNodes,
+    isDragDistance,
+    nodeIdsInRect,
+    normalizeRect,
+    pruneSelection,
+    toggleSelection,
+} from './selectionGeometry';
 
 interface TreeCanvasProps {
     nodes: Map<NodeId, BinaryTreeNode<number>>;
     rootId: NodeId | null;
     activeNodeId?: NodeId | null;
     selectedNodeId?: NodeId | null;
+    /** Multi-selection (marquee / Shift+click). Controlled when provided. */
+    selectedNodeIds?: ReadonlySet<NodeId>;
     visitedNodes?: Set<NodeId>;
     onNodeSelect?: (nodeId: NodeId) => void;
+    onSelectionChange?: (selectedIds: Set<NodeId>, primaryId: NodeId | null) => void;
+    /** Bulk delete; the page applies it through the tree engine in order. */
+    onDeleteSelected?: () => void;
     width?: number;
     height?: number;
 }
 
+type Gesture =
+    | { kind: 'pan'; pointerId: number; startX: number; startY: number; panX: number; panY: number }
+    | {
+        kind: 'marquee';
+        pointerId: number;
+        startClient: Point;
+        startWorld: Point;
+        base: Set<NodeId>;
+        additive: boolean;
+        moved: boolean;
+    }
+    | {
+        kind: 'node';
+        pointerId: number;
+        startClient: Point;
+        startOffsets: Map<NodeId, Point>;
+    };
+
+/**
+ * BST/AVL canvas: click / Shift+click / marquee multi-selection, drag nodes
+ * (a selected group moves together, each node still constrained so the
+ * drawing keeps BST ordering), V select / H or Space pan, wheel + pinch
+ * zoom around the cursor, and a dot grid that tracks the camera.
+ */
 export function TreeCanvas({
     nodes,
     rootId,
     activeNodeId,
     selectedNodeId,
+    selectedNodeIds,
     visitedNodes,
     onNodeSelect,
+    onSelectionChange,
+    onDeleteSelected,
     width = 800,
     height = 600,
 }: TreeCanvasProps) {
-    const containerRef = useRef<HTMLDivElement>(null);
-    const dragRef = useRef<{ pointerId: number; x: number; y: number; panX: number; panY: number } | null>(null);
-    const nodeDragRef = useRef<{
-        pointerId: number;
-        nodeId: NodeId;
-        x: number;
-        y: number;
-        offsetX: number;
-        offsetY: number;
-    } | null>(null);
-    const touchPointersRef = useRef(new Map<number, { x: number; y: number }>());
-    const pinchRef = useRef<{
-        distance: number;
-        zoom: number;
-        anchorX: number;
-        anchorY: number;
-    } | null>(null);
-    const [viewport, setViewport] = useState({ width, height });
-    const [zoom, setZoom] = useState(1);
-    const [pan, setPan] = useState({ x: 0, y: 0 });
-    const [nodeOffsets, setNodeOffsets] = useState<Map<NodeId, { x: number; y: number }>>(() => new Map());
+    const gestureRef = useRef<Gesture | null>(null);
+    const handledClickRef = useRef<{ nodeId: NodeId; time: number } | null>(null);
+    const [internalSelection, setInternalSelection] = useState<Set<NodeId>>(() => new Set());
+    const [internalPrimary, setInternalPrimary] = useState<NodeId | null>(null);
+    const [nodeOffsets, setNodeOffsets] = useState<Map<NodeId, Point>>(() => new Map());
+    const [marqueeRect, setMarqueeRect] = useState<Rect | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const shouldReduceMotion = useReducedMotion();
+
+    // Derived, so the selection can never point at deleted nodes even if
+    // the parent has not cleared it yet.
+    const selection = useMemo(
+        () => pruneSelection(selectedNodeIds ?? internalSelection, new Set(nodes.keys())),
+        [selectedNodeIds, internalSelection, nodes],
+    );
+    const primaryId = selectedNodeId !== undefined ? selectedNodeId : internalPrimary;
+
+    const viewport = useCanvasViewport({
+        bounds: { x: 0, y: 0, width, height },
+        maxFitZoom: 1.5,
+    });
+    const { size, transform, containerRef, viewBox, zoomStep, fit, center } = viewport;
+
+    const emitSelection = (ids: Set<NodeId>, primary: NodeId | null) => {
+        if (!selectedNodeIds) {
+            setInternalSelection(ids);
+            setInternalPrimary(primary);
+        }
+        if (onSelectionChange) {
+            onSelectionChange(ids, primary);
+        } else if (primary) {
+            onNodeSelect?.(primary);
+        }
+    };
+
+    const { tool, setTool, effectiveTool } = useCanvasTool({
+        onEscape: () => emitSelection(new Set(), null),
+    });
+
     useEffect(() => {
-        const container = containerRef.current;
-        if (!container) return;
-
-        const updateSize = () => {
-            const bounds = container.getBoundingClientRect();
-            if (bounds.width > 0 && bounds.height > 0) {
-                setViewport({
-                    width: Math.round(bounds.width),
-                    height: Math.round(bounds.height),
-                });
-            }
+        if (!onDeleteSelected) return;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if ((event.key !== 'Delete' && event.key !== 'Backspace') || isEditableTarget(event.target)) return;
+            if (selection.size === 0) return;
+            event.preventDefault();
+            onDeleteSelected();
         };
-
-        const observer = new ResizeObserver(updateSize);
-        observer.observe(container);
-        updateSize();
-        return () => observer.disconnect();
-    }, []);
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onDeleteSelected, selection]);
 
     const layout = useMemo(
-        () => calculateBinaryTreeLayout(nodes, rootId, viewport.width, 50, 80, viewport.height),
-        [nodes, rootId, viewport]
+        () => calculateBinaryTreeLayout(nodes, rootId, size.width, 50, 80, size.height),
+        [nodes, rootId, size],
     );
     const positionedLayout = useMemo(() => {
         const positioned = new Map(layout);
@@ -95,29 +157,34 @@ export function TreeCanvas({
         });
     }, [nodes]);
 
-    const constrainNodeOffset = (nodeId: NodeId, offset: { x: number; y: number }) => {
+    const constrainNodeOffset = (
+        nodeId: NodeId,
+        offset: Point,
+        parentPosition?: Point,
+    ): Point => {
         const node = layout.get(nodeId);
         if (!node) return offset;
 
         const radius = 22;
         const minX = radius + 4;
-        const maxX = Math.max(minX, viewport.width - radius - 4);
+        const maxX = Math.max(minX, size.width - radius - 4);
         const minY = radius + 4;
-        const maxY = Math.max(minY, viewport.height - radius - 4);
-        const horizontalGap = Math.min(50, Math.max(24, viewport.width / 12));
-        const verticalGap = Math.min(52, Math.max(32, viewport.height / 8));
+        const maxY = Math.max(minY, size.height - radius - 4);
+        const horizontalGap = Math.min(50, Math.max(24, size.width / 12));
+        const verticalGap = Math.min(52, Math.max(32, size.height / 8));
         const parent = node.parentId ? positionedLayout.get(node.parentId) : undefined;
+        const parentPoint = parentPosition ?? (parent ? { x: parent.x, y: parent.y } : undefined);
 
         let left = minX;
         let right = maxX;
         let top = minY;
 
-        if (parent) {
-            top = Math.max(top, parent.y + verticalGap);
+        if (parent && parentPoint) {
+            top = Math.max(top, parentPoint.y + verticalGap);
             if (parent.leftId === nodeId) {
-                right = Math.min(right, parent.x - horizontalGap);
+                right = Math.min(right, parentPoint.x - horizontalGap);
             } else if (parent.rightId === nodeId) {
-                left = Math.max(left, parent.x + horizontalGap);
+                left = Math.max(left, parentPoint.x + horizontalGap);
             }
         }
 
@@ -129,147 +196,195 @@ export function TreeCanvas({
         };
     };
 
-    const viewBoxWidth = viewport.width / zoom;
-    const viewBoxHeight = viewport.height / zoom;
-    const viewBoxX = (viewport.width - viewBoxWidth) / 2 - pan.x / zoom;
-    const viewBoxY = (viewport.height - viewBoxHeight) / 2 - pan.y / zoom;
-
     if (!rootId || layout.size === 0) {
         return (
-            <div ref={containerRef} className="flex h-full min-h-65 items-center justify-center px-6 text-center">
-                <div>
-                    <p className="font-display text-xl text-text-primary">The tree is empty.</p>
-                    <p className="mt-2 text-sm text-text-secondary">Insert a value to begin building its structure.</p>
+            <div ref={containerRef} className="absolute inset-0">
+                <DotBackground transform={transform} />
+                <div className="relative flex h-full min-h-65 items-center justify-center px-6 text-center">
+                    <div>
+                        <p className="font-display text-xl text-text-primary">The tree is empty.</p>
+                        <p className="mt-2 text-sm text-text-secondary">Insert a value to begin building its structure.</p>
+                    </div>
                 </div>
             </div>
         );
     }
 
+    const fitBounds = boundsOfNodes(Array.from(positionedLayout.values()), 56);
+    const selectableNodes = Array.from(positionedLayout.values()).map((node) => ({
+        id: node.id,
+        x: node.x,
+        y: node.y,
+        radiusX: 22,
+        radiusY: 22,
+    }));
+
+    const startPan = (event: React.PointerEvent) => {
+        gestureRef.current = {
+            kind: 'pan',
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            panX: transform.panX,
+            panY: transform.panY,
+        };
+        setIsDragging(true);
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+    };
+
+    const selectNode = (nodeId: NodeId, additive: boolean): Set<NodeId> => {
+        if (additive) {
+            const next = toggleSelection(selection, nodeId);
+            const primary = next.has(nodeId) ? nodeId : (Array.from(next)[next.size - 1] ?? null);
+            emitSelection(next, primary);
+            return next;
+        }
+        const next = new Set<NodeId>([nodeId]);
+        emitSelection(next, nodeId);
+        return next;
+    };
+
     return (
-        <div ref={containerRef} className="absolute inset-0">
+        <div ref={containerRef} className="absolute inset-0 overflow-hidden">
+            <DotBackground transform={transform} />
             <svg
                 aria-label="Interactive binary tree visualization"
                 className="absolute inset-0 h-full w-full"
                 height="100%"
                 preserveAspectRatio="none"
                 role="group"
-                style={{ touchAction: 'none', cursor: isDragging ? 'grabbing' : 'grab' }}
+                style={{
+                    touchAction: 'none',
+                    cursor: effectiveTool === 'pan' ? (isDragging ? 'grabbing' : 'grab') : 'default',
+                }}
                 onPointerDownCapture={(event) => {
-                    if (event.pointerType !== 'touch') return;
-                    touchPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-                    if (touchPointersRef.current.size !== 2) return;
-
-                    const [first, second] = Array.from(touchPointersRef.current.values());
-                    const distance = Math.hypot(second.x - first.x, second.y - first.y);
-                    if (!distance) return;
-                    const bounds = containerRef.current?.getBoundingClientRect();
-                    if (!bounds) return;
-                    const centerX = (first.x + second.x) / 2 - bounds.left;
-                    const centerY = (first.y + second.y) / 2 - bounds.top;
-                    pinchRef.current = {
-                        distance,
-                        zoom,
-                        anchorX: viewBoxX + centerX / zoom,
-                        anchorY: viewBoxY + centerY / zoom,
-                    };
-                    nodeDragRef.current = null;
-                    dragRef.current = null;
-                    setIsDragging(true);
+                    if (viewport.handlePinchPointerDown(event)) {
+                        gestureRef.current = null;
+                        setMarqueeRect(null);
+                        setIsDragging(true);
+                    }
                 }}
                 onPointerMoveCapture={(event) => {
-                    if (touchPointersRef.current.has(event.pointerId)) {
-                        touchPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-                    }
+                    viewport.handlePinchPointerMove(event);
                 }}
                 onPointerUpCapture={(event) => {
-                    touchPointersRef.current.delete(event.pointerId);
-                    if (touchPointersRef.current.size < 2 && pinchRef.current) {
-                        pinchRef.current = null;
-                        setIsDragging(false);
-                    }
+                    viewport.handlePinchPointerUp(event);
+                    if (!viewport.pinchActiveRef.current) setIsDragging(false);
                 }}
                 onPointerDown={(event) => {
-                    if (event.pointerType === 'touch' && touchPointersRef.current.size > 1) return;
-                    if (event.button !== 0 || (event.target as Element).closest('[role="button"]')) return;
-                    dragRef.current = {
+                    if (viewport.pinchActiveRef.current) return;
+                    if ((event.target as Element).closest('[role="button"]')) return;
+                    if (event.button === 1 || (event.button === 0 && effectiveTool === 'pan')) {
+                        event.preventDefault();
+                        startPan(event);
+                        return;
+                    }
+                    if (event.button !== 0) return;
+                    const startWorld = viewport.worldPoint(event.clientX, event.clientY);
+                    if (!startWorld) return;
+                    gestureRef.current = {
+                        kind: 'marquee',
                         pointerId: event.pointerId,
-                        x: event.clientX,
-                        y: event.clientY,
-                        panX: pan.x,
-                        panY: pan.y,
+                        startClient: { x: event.clientX, y: event.clientY },
+                        startWorld,
+                        base: new Set(selection),
+                        additive: event.shiftKey,
+                        moved: false,
                     };
-                    setIsDragging(true);
-                    event.currentTarget.setPointerCapture(event.pointerId);
+                    event.currentTarget.setPointerCapture?.(event.pointerId);
                 }}
                 onPointerMove={(event) => {
-                    const pinch = pinchRef.current;
-                    if (pinch && touchPointersRef.current.size > 1) {
-                        const [first, second] = Array.from(touchPointersRef.current.values());
-                        const bounds = containerRef.current?.getBoundingClientRect();
-                        if (!bounds) return;
-                        const distance = Math.hypot(second.x - first.x, second.y - first.y);
-                        const nextZoom = Math.max(0.65, Math.min(2.5, pinch.zoom * distance / pinch.distance));
-                        const centerX = (first.x + second.x) / 2 - bounds.left;
-                        const centerY = (first.y + second.y) / 2 - bounds.top;
-                        setZoom(nextZoom);
-                        setPan({
-                            x: (nextZoom * viewport.width - viewport.width) / 2 + centerX - nextZoom * pinch.anchorX,
-                            y: (nextZoom * viewport.height - viewport.height) / 2 + centerY - nextZoom * pinch.anchorY,
+                    if (viewport.pinchActiveRef.current) return;
+                    const gesture = gestureRef.current;
+                    if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+                    if (gesture.kind === 'pan') {
+                        viewport.setTransform({
+                            zoom: transform.zoom,
+                            panX: gesture.panX + event.clientX - gesture.startX,
+                            panY: gesture.panY + event.clientY - gesture.startY,
                         });
                         return;
                     }
 
-                    const nodeDrag = nodeDragRef.current;
-                    if (nodeDrag && nodeDrag.pointerId === event.pointerId) {
-                        const offset = constrainNodeOffset(nodeDrag.nodeId, {
-                            x: nodeDrag.offsetX + (event.clientX - nodeDrag.x) / zoom,
-                            y: nodeDrag.offsetY + (event.clientY - nodeDrag.y) / zoom,
-                        });
-                        setNodeOffsets((current) => new Map(current).set(nodeDrag.nodeId, offset));
+                    if (gesture.kind === 'marquee') {
+                        const currentWorld = viewport.worldPoint(event.clientX, event.clientY);
+                        if (!currentWorld) return;
+                        if (!gesture.moved
+                            && !isDragDistance(gesture.startClient, { x: event.clientX, y: event.clientY })) {
+                            return;
+                        }
+                        gesture.moved = true;
+                        const rect = normalizeRect(gesture.startWorld, currentWorld);
+                        setMarqueeRect(rect);
+                        const hitIds = nodeIdsInRect(selectableNodes, rect);
+                        const next = applyMarqueeSelection(gesture.base, hitIds, gesture.additive);
+                        emitSelection(next, hitIds[hitIds.length - 1] ?? (gesture.additive ? primaryId : null));
                         return;
                     }
 
-                    const drag = dragRef.current;
-                    if (!drag || drag.pointerId !== event.pointerId) return;
-                    setPan({
-                        x: drag.panX + event.clientX - drag.x,
-                        y: drag.panY + event.clientY - drag.y,
+                    // Node / group drag: every selected node follows the same
+                    // delta, each clamped by its own BST-ordering constraint.
+                    const delta = {
+                        x: (event.clientX - gesture.startClient.x) / transform.zoom,
+                        y: (event.clientY - gesture.startClient.y) / transform.zoom,
+                    };
+                    setNodeOffsets((current) => {
+                        const next = new Map(current);
+                        for (const [nodeId, startOffset] of gesture.startOffsets) {
+                            const node = layout.get(nodeId);
+                            const parentStart = node?.parentId
+                                ? gesture.startOffsets.get(node.parentId)
+                                : undefined;
+                            const parentBase = node?.parentId ? layout.get(node.parentId) : undefined;
+                            const parentPosition = parentStart && parentBase
+                                ? {
+                                    x: parentBase.x + parentStart.x + delta.x,
+                                    y: parentBase.y + parentStart.y + delta.y,
+                                }
+                                : undefined;
+                            next.set(nodeId, constrainNodeOffset(nodeId, {
+                                x: startOffset.x + delta.x,
+                                y: startOffset.y + delta.y,
+                            }, parentPosition));
+                        }
+                        return next;
                     });
                 }}
                 onPointerUp={(event) => {
-                    const nodeDrag = nodeDragRef.current;
-                    if (nodeDrag?.pointerId === event.pointerId) {
-                        nodeDragRef.current = null;
-                        setIsDragging(false);
-                    }
-                    if (dragRef.current?.pointerId === event.pointerId) {
-                        dragRef.current = null;
-                        setIsDragging(false);
+                    const gesture = gestureRef.current;
+                    if (!gesture || gesture.pointerId !== event.pointerId) return;
+                    gestureRef.current = null;
+                    setIsDragging(false);
+                    if (gesture.kind === 'marquee') {
+                        setMarqueeRect(null);
+                        // Plain click on empty space clears; Shift+click keeps.
+                        if (!gesture.moved && !gesture.additive) {
+                            emitSelection(new Set(), null);
+                        }
                     }
                 }}
                 onPointerCancel={() => {
-                    nodeDragRef.current = null;
-                    dragRef.current = null;
-                    touchPointersRef.current.clear();
-                    pinchRef.current = null;
+                    gestureRef.current = null;
+                    setMarqueeRect(null);
                     setIsDragging(false);
                 }}
-                viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxWidth} ${viewBoxHeight}`}
+                viewBox={viewBox}
                 width="100%"
             >
-                <title>Tree diagram. Select a node to inspect its relationships.</title>
+                <title>Tree diagram. Select nodes to inspect them; drag empty space to marquee-select.</title>
 
                 <g aria-hidden="true">
                     <text
                         id="tree-canvas-drag-hint"
-                        x={viewBoxX + 16}
-                        y={viewBoxY + 24}
+                        x={-transform.panX / transform.zoom + 16}
+                        y={-transform.panY / transform.zoom + 24}
                         fill="#737871"
                         fontFamily="ui-sans-serif, system-ui, sans-serif"
                         fontSize="12"
                         pointerEvents="none"
                     >
-                        Drag nodes to rearrange · drag canvas to pan · arrow keys to fine-tune
+                        V select · drag empty space to marquee · Shift+click adds · H/Space pan · wheel zoom
                     </text>
 
                     {Array.from(positionedLayout.values()).flatMap((node) => {
@@ -323,7 +438,8 @@ export function TreeCanvas({
 
                 {Array.from(positionedLayout.values()).map((node) => {
                     const isActive = activeNodeId === node.id;
-                    const isSelected = selectedNodeId === node.id;
+                    const isPrimary = primaryId === node.id;
+                    const isSelected = selection.has(node.id) || isPrimary;
                     const isVisited = visitedNodes?.has(node.id) ?? false;
                     const stroke = isActive || isSelected
                         ? '#c4ff68'
@@ -345,36 +461,58 @@ export function TreeCanvas({
                                 duration: shouldReduceMotion ? 0 : 0.18,
                                 ease: 'easeOut',
                             }}
-                            role={onNodeSelect ? 'button' : undefined}
-                            tabIndex={onNodeSelect ? 0 : undefined}
-                            aria-label={onNodeSelect ? `Select node ${node.value}` : undefined}
-                            aria-pressed={onNodeSelect ? isSelected : undefined}
-                            onClick={onNodeSelect ? () => onNodeSelect(node.id) : undefined}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Select node ${node.value}`}
+                            aria-pressed={isSelected}
+                            onClick={(event) => {
+                                // Pointer selection already ran on pointerdown;
+                                // this covers click-only activation (assistive tech).
+                                const handled = handledClickRef.current;
+                                if (handled?.nodeId === node.id && Date.now() - handled.time < 600) return;
+                                selectNode(node.id, event.shiftKey);
+                            }}
                             onPointerDown={(event) => {
+                                if (viewport.pinchActiveRef.current) return;
+                                if (event.button === 1 || (event.button === 0 && effectiveTool === 'pan')) {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    startPan(event);
+                                    return;
+                                }
                                 if (event.button !== 0) return;
-                                if (event.pointerType === 'touch' && touchPointersRef.current.size > 1) return;
                                 event.stopPropagation();
-                                onNodeSelect?.(node.id);
-                                const offset = nodeOffsets.get(node.id) ?? { x: 0, y: 0 };
-                                nodeDragRef.current = {
+                                handledClickRef.current = { nodeId: node.id, time: Date.now() };
+                                // Clicking a member of a group keeps the group
+                                // (so it can be dragged) but inspects this node.
+                                if (selection.has(node.id) && !event.shiftKey && primaryId !== node.id) {
+                                    emitSelection(new Set(selection), node.id);
+                                }
+                                const nextSelection = selection.has(node.id) && !event.shiftKey
+                                    ? selection
+                                    : selectNode(node.id, event.shiftKey);
+                                if (!nextSelection.has(node.id)) return; // Shift toggled it off.
+                                const startOffsets = new Map<NodeId, Point>();
+                                for (const id of nextSelection) {
+                                    startOffsets.set(id, nodeOffsets.get(id) ?? { x: 0, y: 0 });
+                                }
+                                gestureRef.current = {
+                                    kind: 'node',
                                     pointerId: event.pointerId,
-                                    nodeId: node.id,
-                                    x: event.clientX,
-                                    y: event.clientY,
-                                    offsetX: offset.x,
-                                    offsetY: offset.y,
+                                    startClient: { x: event.clientX, y: event.clientY },
+                                    startOffsets,
                                 };
-                                event.currentTarget.setPointerCapture(event.pointerId);
+                                event.currentTarget.setPointerCapture?.(event.pointerId);
                                 setIsDragging(true);
                             }}
-                            onKeyDown={onNodeSelect ? (event) => {
+                            onKeyDown={(event) => {
                                 if (event.key === 'Enter' || event.key === ' ') {
                                     event.preventDefault();
-                                    onNodeSelect(node.id);
+                                    selectNode(node.id, event.shiftKey);
                                 } else if (event.key.startsWith('Arrow')) {
                                     event.preventDefault();
                                     const step = event.shiftKey ? 20 : 8;
-                                    const movements: Record<string, { x: number; y: number }> = {
+                                    const movements: Record<string, Point> = {
                                         ArrowLeft: { x: -step, y: 0 },
                                         ArrowRight: { x: step, y: 0 },
                                         ArrowUp: { x: 0, y: -step },
@@ -382,24 +520,34 @@ export function TreeCanvas({
                                     };
                                     const movement = movements[event.key];
                                     if (movement) {
+                                        const movingIds = selection.has(node.id) ? Array.from(selection) : [node.id];
                                         setNodeOffsets((current) => {
                                             const next = new Map(current);
-                                            const offset = next.get(node.id) ?? { x: 0, y: 0 };
-                                            next.set(
-                                                node.id,
-                                                constrainNodeOffset(node.id, {
+                                            for (const id of movingIds) {
+                                                const offset = next.get(id) ?? { x: 0, y: 0 };
+                                                next.set(id, constrainNodeOffset(id, {
                                                     x: offset.x + movement.x,
                                                     y: offset.y + movement.y,
-                                                })
-                                            );
+                                                }));
+                                            }
                                             return next;
                                         });
                                     }
                                 }
-                            } : undefined}
-                            aria-describedby={onNodeSelect ? 'tree-canvas-drag-hint' : undefined}
-                            className={onNodeSelect ? 'cursor-pointer outline-none focus-visible:drop-shadow-[0_0_3px_rgba(196,255,104,0.8)]' : undefined}
+                            }}
+                            aria-describedby="tree-canvas-drag-hint"
+                            className="cursor-grab outline-none focus-visible:drop-shadow-[0_0_3px_rgba(196,255,104,0.8)] active:cursor-grabbing"
                         >
+                            {isSelected && (
+                                <circle
+                                    r="29"
+                                    fill="none"
+                                    stroke="#6ee7d8"
+                                    strokeWidth={isPrimary ? 2.5 : 2}
+                                    strokeDasharray={isPrimary ? undefined : '4 3'}
+                                    pointerEvents="none"
+                                />
+                            )}
                             <circle
                                 r="22"
                                 fill={isActive ? '#252b1c' : isSelected ? '#20251a' : isVisited ? '#17202a' : '#171918'}
@@ -420,41 +568,23 @@ export function TreeCanvas({
                         </motion.g>
                     );
                 })}
+
+                {marqueeRect && <MarqueeRect rect={marqueeRect} />}
             </svg>
-            <div aria-label="Canvas controls" className="absolute bottom-3 right-3 z-20 flex border border-border-main bg-main-bg">
-                <button
-                    type="button"
-                    title="Zoom out"
-                    aria-label="Zoom out"
-                    disabled={zoom <= 0.65}
-                    onClick={() => setZoom((current) => Math.max(0.65, Number((current - 0.15).toFixed(2))))}
-                    className="inline-flex h-10 w-10 items-center justify-center border-r border-border-main text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:opacity-40"
-                >
-                    <ZoomOut aria-hidden="true" size={16} />
-                </button>
-                <button
-                    type="button"
-                    title="Reset canvas view"
-                    aria-label="Reset canvas view"
-                    onClick={() => {
-                        setZoom(1);
-                        setPan({ x: 0, y: 0 });
-                    }}
-                    className="inline-flex h-10 w-10 items-center justify-center border-r border-border-main text-text-secondary transition-colors hover:bg-surface hover:text-text-primary"
-                >
-                    <Maximize2 aria-hidden="true" size={15} />
-                </button>
-                <button
-                    type="button"
-                    title="Zoom in"
-                    aria-label="Zoom in"
-                    disabled={zoom >= 2.5}
-                    onClick={() => setZoom((current) => Math.min(2.5, Number((current + 0.15).toFixed(2))))}
-                    className="inline-flex h-10 w-10 items-center justify-center text-text-secondary transition-colors hover:bg-surface hover:text-text-primary disabled:opacity-40"
-                >
-                    <ZoomIn aria-hidden="true" size={16} />
-                </button>
-            </div>
+            <SelectionBar count={selection.size} onClear={() => emitSelection(new Set(), null)}>
+                {onDeleteSelected && (
+                    <button
+                        type="button"
+                        title="Delete selected nodes (one by one through the tree engine)"
+                        aria-label="Delete selected nodes"
+                        onClick={onDeleteSelected}
+                        className="tf-icon-btn !h-9 !w-9 hover:!text-error"
+                    >
+                        <Trash2 aria-hidden="true" size={15} />
+                    </button>
+                )}
+            </SelectionBar>
+            <CanvasControls zoom={transform.zoom} onZoomStep={zoomStep} onFit={() => fit(fitBounds)} onCenter={() => center(fitBounds)} tool={tool} onToolChange={setTool} />
         </div>
     );
 }

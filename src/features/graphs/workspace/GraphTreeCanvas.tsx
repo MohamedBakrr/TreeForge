@@ -6,6 +6,16 @@ import {
 import { GraphNodeId } from '../../../graphs/core/types';
 import { calculateGeneralTreeLayout } from '../../../visualization/layout/general-tree-layout';
 import { formatMetric } from './statusStyles';
+import {
+    useCanvasViewport,
+    useMarqueeSelection,
+} from '../../../visualization/canvasViewport';
+import {
+    CanvasControls,
+    DotBackground,
+    MarqueeRect,
+    SelectionBar,
+} from '../../../visualization/canvasChrome';
 
 export interface GraphTreeCanvasProps {
     conversion: GraphToTreeResult;
@@ -46,6 +56,25 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
         };
     }, [conversion]);
 
+    const rootSet = new Set(conversion.roots);
+    const bounds = { x: -20, y: -20, width: width + 40, height: height + 40 };
+    const viewport = useCanvasViewport({
+        bounds,
+        autoFit: true,
+        autoFitKey: `${conversion.method}:${conversion.roots.join(',')}`,
+        fitPadding: 16,
+        maxFitZoom: 2,
+    });
+    const selectionState = useMarqueeSelection({
+        viewport,
+        nodes: conversion.visitOrder.flatMap((nodeId) => {
+            const position = positions.get(nodeId);
+            return position ? [{ id: nodeId, x: position.x, y: position.y, radiusX: 22, radiusY: 22 }] : [];
+        }),
+        resetKey: conversion.visitOrder.join(','),
+    });
+    const { transform, containerRef, viewBox, zoomStep, fit, center } = viewport;
+
     if (conversion.roots.length === 0) {
         return (
             <p className="flex min-h-40 items-center justify-center px-4 text-center text-sm leading-6 text-text-muted">
@@ -54,16 +83,17 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
         );
     }
 
-    const rootSet = new Set(conversion.roots);
-
     return (
-        <svg
-            viewBox={`-20 -20 ${width + 40} ${height + 40}`}
-            className="block h-full w-full"
-            preserveAspectRatio="xMidYMid meet"
-            role="img"
-            aria-label={`Converted ${conversion.method.toUpperCase()} tree with ${conversion.roots.length} root${conversion.roots.length === 1 ? '' : 's'}`}
-        >
+        <div ref={containerRef} className="relative h-full w-full overflow-hidden">
+            <DotBackground transform={transform} />
+            <svg
+                viewBox={viewBox}
+                className="absolute inset-0 block h-full w-full select-none"
+                preserveAspectRatio="none"
+                role="group"
+                aria-label={`Converted ${conversion.method.toUpperCase()} tree with ${conversion.roots.length} root${conversion.roots.length === 1 ? '' : 's'}`}
+                {...selectionState.svgProps}
+            >
             {showNonTreeEdges && conversion.nonTreeEdges.map((edge) => {
                 const from = positions.get(edge.sourceId);
                 const to = positions.get(edge.targetId);
@@ -165,7 +195,21 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
                         key={nodeId}
                         data-tree-node={labels.get(nodeId) ?? nodeId}
                         data-root={isRoot ? 'true' : undefined}
+                        aria-label={`Select node ${labels.get(nodeId) ?? nodeId}`}
+                        {...selectionState.nodeProps(nodeId)}
                     >
+                        {selectionState.selection.has(nodeId) && (
+                            <circle
+                                cx={position.x}
+                                cy={position.y}
+                                r={28}
+                                fill="none"
+                                stroke="#6ee7d8"
+                                strokeWidth={selectionState.primaryId === nodeId ? 2.5 : 2}
+                                strokeDasharray={selectionState.primaryId === nodeId ? undefined : '4 3'}
+                                pointerEvents="none"
+                            />
+                        )}
                         {isRoot && (
                             <text
                                 x={position.x}
@@ -205,6 +249,17 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
                     </g>
                 );
             })}
-        </svg>
+                {selectionState.marqueeRect && <MarqueeRect rect={selectionState.marqueeRect} />}
+            </svg>
+            <SelectionBar count={selectionState.selection.size} onClear={selectionState.clearSelection} />
+            <CanvasControls
+                zoom={transform.zoom}
+                onZoomStep={zoomStep}
+                onFit={() => fit(bounds)}
+                onCenter={() => center(bounds)}
+                tool={selectionState.tool}
+                onToolChange={selectionState.setTool}
+            />
+        </div>
     );
 }

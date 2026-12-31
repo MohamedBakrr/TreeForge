@@ -1,14 +1,17 @@
-import { ArrowRight } from 'lucide-react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
 import { SiteFooter, SiteHeader } from '../../../app/SiteChrome';
 import { buildGameExample, gameExamples } from '../../../graphs/examples/game-examples';
 import { buildExampleGraph, getSearchExample } from '../../../graphs/examples/search-examples';
 import { calculateGameTreeLayout } from '../../../visualization/layout/general-tree-layout';
+import { LessonPager, LessonProgress, TakeawaysSection, TryItSection } from '../../learning/components/LessonFlow';
+import { getLessonPosition } from '../../learning/curriculum';
 import { getGraphLesson } from './graphLessons';
 
 /**
- * Lesson page for one graph/game-tree algorithm.
+ * Lesson page for one graph/game-tree algorithm, following the guide’s flow:
+ * the idea → a worked example → try it yourself in the workspace → key
+ * takeaways.
  *
  * Diagrams are derived from the same built-in example fixtures the algorithms
  * are tested against, so the drawing, the walkthrough numbers, and the
@@ -270,8 +273,9 @@ function GameTreeDiagram({ exampleId }: { exampleId: string }) {
 export function GraphLessonPage() {
     const { algoId } = useParams<{ algoId: string }>();
     const lesson = getGraphLesson(algoId);
+    const position = lesson ? getLessonPosition(lesson.id) : undefined;
 
-    if (!lesson) return <Navigate to="/learn" replace />;
+    if (!lesson || !position) return <Navigate to="/learn" replace />;
 
     const familyEyebrow = lesson.family === 'search' ? 'GRAPH SEARCH / CHAPTER' : 'GAME TREES / CHAPTER';
 
@@ -284,7 +288,8 @@ export function GraphLessonPage() {
             />
             <SiteHeader />
 
-            <main className="mx-auto max-w-[1120px] px-[var(--page-gutter)] pb-24">
+            <main className="mx-auto max-w-[1120px] px-[var(--page-gutter)] pb-16">
+                <LessonProgress position={position} />
                 <article>
                     <header className="grid gap-8 border-b border-border-main py-14 md:grid-cols-[1.1fr_0.9fr] md:items-end md:py-20">
                         <div>
@@ -294,10 +299,10 @@ export function GraphLessonPage() {
                         <p className="max-w-lg text-base leading-7 text-text-secondary md:text-lg">{lesson.subtitle}</p>
                     </header>
 
-                    <section className="grid gap-10 border-b border-border-main py-12 md:grid-cols-[0.85fr_1.15fr] md:py-16">
+                    <section id="idea" aria-labelledby="idea-title" className="scroll-mt-24 grid gap-10 border-b border-border-main py-12 md:grid-cols-[0.85fr_1.15fr] md:py-16">
                         <div>
-                            <p className="tf-eyebrow">THE CORE IDEA</p>
-                            <h2 className="mt-3 text-3xl tracking-[-0.045em]">What defines this algorithm?</h2>
+                            <p className="tf-eyebrow text-accent-lime">STEP 1 · THE CORE IDEA</p>
+                            <h2 id="idea-title" className="mt-3 text-3xl tracking-[-0.045em]">What defines this algorithm?</h2>
                         </div>
                         <div>
                             <p className="text-base leading-7 text-text-secondary">{lesson.concept}</p>
@@ -311,92 +316,85 @@ export function GraphLessonPage() {
                         </div>
                     </section>
 
-                    <section className="grid gap-8 border-b border-border-main py-12 md:grid-cols-[0.72fr_1.28fr] md:py-16">
-                        <div>
-                            <p className="tf-eyebrow">EXAMPLE / DIAGRAM</p>
-                            <h2 className="mt-3 text-3xl tracking-[-0.045em]">Read the example.</h2>
-                            <p className="mt-4 text-sm leading-6 text-text-secondary">{lesson.exampleNote}</p>
-                        </div>
-                        <div className="border border-border-main bg-[#0d0f0e] p-3 sm:p-5">
-                            {lesson.family === 'search'
-                                ? <GraphDiagram exampleId={lesson.exampleId} />
-                                : <GameTreeDiagram exampleId={lesson.exampleId} />}
-                        </div>
-                    </section>
-
-                    <section className="grid gap-10 border-b border-border-main py-12 md:grid-cols-[0.72fr_1.28fr] md:py-16">
-                        <div>
-                            <p className="tf-eyebrow">OPERATION WALKTHROUGH</p>
-                            <h2 className="mt-3 text-3xl tracking-[-0.045em]">Follow one run.</h2>
-                        </div>
-                        <ol className="divide-y divide-border-main">
-                            {lesson.walkthrough.map((step) => (
-                                <li key={step.step} className="grid gap-3 py-4 sm:grid-cols-[3rem_1fr] sm:gap-5">
-                                    <span className="font-mono text-xs text-accent-lime">{step.step}</span>
-                                    <div>
-                                        <h3 className="text-lg font-medium">{step.title}</h3>
-                                        <p className="mt-1 text-sm leading-6 text-text-secondary">{step.detail}</p>
-                                    </div>
-                                </li>
-                            ))}
-                        </ol>
-                    </section>
-
-                    <section className="grid gap-10 border-b border-border-main py-12 md:grid-cols-[0.72fr_1.28fr] md:py-16">
-                        <div>
-                            <p className="tf-eyebrow">COST MODEL</p>
-                            <h2 className="mt-3 text-3xl tracking-[-0.045em]">Time and space.</h2>
-                            <p className="mt-4 text-sm leading-6 text-text-muted">
+                    <section id="example" aria-labelledby="example-title" className="scroll-mt-24 border-b border-border-main py-12 md:py-16">
+                        <p className="tf-eyebrow text-accent-lime">STEP 2 · SEE AN EXAMPLE</p>
+                        <h2 id="example-title" className="mt-3 text-3xl tracking-[-0.045em]">Read the example, then follow one run.</h2>
+                        <div className="mt-8 grid gap-8 md:grid-cols-[0.72fr_1.28fr]">
+                            <div>
+                                <p className="tf-eyebrow">EXAMPLE / DIAGRAM</p>
+                                <p className="mt-4 text-sm leading-6 text-text-secondary">{lesson.exampleNote}</p>
+                            </div>
+                            <div className="border border-border-main bg-[#0d0f0e] p-3 sm:p-5">
                                 {lesson.family === 'search'
-                                    ? 'V counts vertices, E counts edges; b is branching factor and d is search depth.'
-                                    : 'b is the branching factor and d is the game length in plies.'}
-                            </p>
+                                    ? <GraphDiagram exampleId={lesson.exampleId} />
+                                    : <GameTreeDiagram exampleId={lesson.exampleId} />}
+                            </div>
                         </div>
-                        <div className="overflow-x-auto">
-                            <table className="w-full min-w-[420px] border-collapse text-left text-sm">
-                                <thead>
-                                    <tr className="border-b border-border-main text-xs text-text-muted">
-                                        <th scope="col" className="py-3 pr-4 font-medium">Operation</th>
-                                        <th scope="col" className="py-3 pr-4 font-medium">Typical</th>
-                                        <th scope="col" className="py-3 font-medium">Worst case</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {lesson.complexity.map((row) => (
-                                        <tr key={row.operation} className="border-b border-border-main/70">
-                                            <th scope="row" className="py-3 pr-4 font-medium text-text-primary">{row.operation}</th>
-                                            <td className="py-3 pr-4 font-mono text-text-secondary">{row.typical}</td>
-                                            <td className="py-3 font-mono text-text-secondary">{row.worst}</td>
+
+                        <div className="mt-12 grid gap-10 md:grid-cols-[0.72fr_1.28fr]">
+                            <div>
+                                <p className="tf-eyebrow">OPERATION WALKTHROUGH</p>
+                                <h3 className="mt-3 text-2xl tracking-[-0.04em]">Follow one run.</h3>
+                            </div>
+                            <ol aria-label={`${lesson.title} walkthrough`} className="divide-y divide-border-main">
+                                {lesson.walkthrough.map((step) => (
+                                    <li key={step.step} className="grid gap-3 py-4 sm:grid-cols-[3rem_1fr] sm:gap-5">
+                                        <span className="font-mono text-xs text-accent-lime">{step.step}</span>
+                                        <div>
+                                            <h4 className="text-lg font-medium">{step.title}</h4>
+                                            <p className="mt-1 text-sm leading-6 text-text-secondary">{step.detail}</p>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ol>
+                        </div>
+
+                        <div className="mt-12 grid gap-10 md:grid-cols-[0.72fr_1.28fr]">
+                            <div>
+                                <p className="tf-eyebrow">COST MODEL</p>
+                                <h3 className="mt-3 text-2xl tracking-[-0.04em]">Time and space.</h3>
+                                <p className="mt-4 text-sm leading-6 text-text-muted">
+                                    {lesson.family === 'search'
+                                        ? 'V counts vertices, E counts edges; b is branching factor and d is search depth.'
+                                        : 'b is the branching factor and d is the game length in plies.'}
+                                </p>
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="w-full min-w-[420px] border-collapse text-left text-sm">
+                                    <thead>
+                                        <tr className="border-b border-border-main text-xs text-text-muted">
+                                            <th scope="col" className="py-3 pr-4 font-medium">Operation</th>
+                                            <th scope="col" className="py-3 pr-4 font-medium">Typical</th>
+                                            <th scope="col" className="py-3 font-medium">Worst case</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        {lesson.complexity.map((row) => (
+                                            <tr key={row.operation} className="border-b border-border-main/70">
+                                                <th scope="row" className="py-3 pr-4 font-medium text-text-primary">{row.operation}</th>
+                                                <td className="py-3 pr-4 font-mono text-text-secondary">{row.typical}</td>
+                                                <td className="py-3 font-mono text-text-secondary">{row.worst}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </section>
 
-                    <section className="grid gap-10 border-b border-border-main py-12 md:grid-cols-2 md:py-16">
-                        <div>
-                            <p className="tf-eyebrow">COMMON MISCONCEPTION</p>
-                            <h2 className="mt-3 text-3xl tracking-[-0.045em]">Keep the guarantee in view.</h2>
-                            <p className="mt-4 text-sm leading-6 text-text-secondary">{lesson.misconception}</p>
-                        </div>
-                        <div className="border-l border-border-main pl-6">
-                            <p className="tf-eyebrow">PRACTICE</p>
-                            <h2 className="mt-3 text-2xl tracking-[-0.04em]">Try it on paper.</h2>
-                            <p className="mt-3 text-sm leading-6 text-text-secondary">{lesson.practice}</p>
-                        </div>
-                    </section>
+                    <TryItSection
+                        key={lesson.id}
+                        workspacePath="/workspace/graphs"
+                        workspaceLabel={lesson.tryIt.workspaceLabel}
+                        setup={lesson.tryIt.setup}
+                        steps={lesson.tryIt.steps}
+                        practice={lesson.practice}
+                    />
 
-                    <section className="flex flex-col gap-5 py-10 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="max-w-xl text-sm leading-6 text-text-secondary">
-                            Step through this exact example in the graph workspace — the same fixture, event by event,
-                            with the search tree or game tree updating as the algorithm runs.
-                        </p>
-                        <Link to="/workspace/graphs" className="tf-button tf-button-primary shrink-0">
-                            Open interactive workspace <ArrowRight aria-hidden="true" size={16} />
-                        </Link>
-                    </section>
+                    <TakeawaysSection takeaways={lesson.takeaways} misconception={lesson.misconception} />
                 </article>
+
+                <LessonPager position={position} />
             </main>
             <SiteFooter />
         </div>

@@ -6,7 +6,8 @@ import { LearningHub } from './LearningHub';
 
 /**
  * Hub contract: four tree chapters, seven graph/game-tree chapters, every row
- * deep-linking to its lesson, plus the two workspace CTAs.
+ * deep-linking to its lesson, the four-step lesson flow explained up front,
+ * a start-at-lesson-1 entry point, and the workspace CTAs.
  */
 
 function renderHub() {
@@ -51,9 +52,37 @@ describe('LearningHub', () => {
         expect(screen.getAllByText('GAME TREES')).toHaveLength(2);
     });
 
-    it('offers both workspace calls to action', () => {
+    it('explains the four-step lesson flow and offers a lesson-1 start', () => {
         renderHub();
 
+        expect(screen.getByRole('heading', { level: 2, name: 'Same rhythm, every chapter.' })).toBeTruthy();
+        for (const label of ['The idea', 'See an example', 'Try it yourself', 'Key takeaways']) {
+            expect(screen.getByRole('heading', { level: 3, name: label })).toBeTruthy();
+        }
+        expect(
+            screen.getByRole('link', { name: /Start with lesson 1: General tree/ }).getAttribute('href'),
+        ).toBe('/learn/general-tree');
+    });
+
+    it('names the practice workspace on every chapter row', () => {
+        const { container } = renderHub();
+
+        const rowText = (href: string) =>
+            [...container.querySelectorAll(`a[href="${href}"]`)]
+                .map((link) => link.textContent ?? '')
+                .find((text) => text.includes('Try it in:'));
+        expect(rowText('/learn/general-tree')).toContain('My own tree workspace');
+        expect(rowText('/learn/bst')).toContain('BST workspace');
+        expect(rowText('/learn/avl')).toContain('AVL workspace');
+        expect(rowText('/learn/graphs/dfs')).toContain('graph workspace');
+    });
+
+    it('offers the workspace calls to action', () => {
+        renderHub();
+
+        expect(
+            screen.getByRole('link', { name: /Open the custom tree workspace/ }).getAttribute('href'),
+        ).toBe('/workspace/custom');
         expect(
             screen.getByRole('link', { name: /Open the BST workspace/ }).getAttribute('href'),
         ).toBe('/workspace/bst');

@@ -1,4 +1,14 @@
 import { useMemo } from 'react';
+import {
+    useCanvasViewport,
+    useMarqueeSelection,
+} from '../../../visualization/canvasViewport';
+import {
+    CanvasControls,
+    DotBackground,
+    MarqueeRect,
+    SelectionBar,
+} from '../../../visualization/canvasChrome';
 import { GameTreeModel } from '../../../graphs/core/types';
 import { PlaybackState } from '../../../graphs/playback/playback';
 import { calculateGameTreeLayout } from '../../../visualization/layout/general-tree-layout';
@@ -48,15 +58,29 @@ export function GameTreeCanvas({ tree, title, state }: GameTreeCanvasProps) {
     };
 
     const selected = new Set(state.selectedPath ?? []);
+    const bounds = { x: 0, y: 0, width, height };
+    const viewport = useCanvasViewport({ bounds, autoFit: true, autoFitKey: title, fitPadding: 16 });
+    const selectionState = useMarqueeSelection({
+        viewport,
+        nodes: tree.nodes.flatMap((node) => {
+            const position = positions.get(node.id);
+            return position ? [{ id: node.id, x: position.x, y: position.y, radiusX: 22, radiusY: 22 }] : [];
+        }),
+        resetKey: tree.nodes.map((node) => node.id).join(','),
+    });
+    const { transform, containerRef, viewBox, zoomStep, fit, center } = viewport;
 
     return (
-        <svg
-            viewBox={`0 0 ${width} ${height}`}
-            className="h-full w-full"
-            preserveAspectRatio="xMidYMid meet"
-            role="img"
-            aria-label={`Game tree canvas: ${title}`}
-        >
+        <div ref={containerRef} className="relative h-full w-full overflow-hidden">
+            <DotBackground transform={transform} />
+            <svg
+                viewBox={viewBox}
+                className="absolute inset-0 h-full w-full select-none"
+                preserveAspectRatio="none"
+                role="group"
+                aria-label={`Game tree canvas: ${title}`}
+                {...selectionState.svgProps}
+            >
             {tree.nodes.map((node) =>
                 node.childrenIds.map((childId) => {
                     const from = positions.get(node.id);
@@ -106,7 +130,21 @@ export function GameTreeCanvas({ tree, title, state }: GameTreeCanvasProps) {
                         key={node.id}
                         data-node-label={node.label}
                         data-status={status ?? (unread ? 'unread' : 'idle')}
+                        aria-label={`Select node ${node.label}`}
+                        {...selectionState.nodeProps(node.id)}
                     >
+                        {selectionState.selection.has(node.id) && (
+                            <circle
+                                cx={position.x}
+                                cy={position.y}
+                                r={29}
+                                fill="none"
+                                stroke="#6ee7d8"
+                                strokeWidth={selectionState.primaryId === node.id ? 2.5 : 2}
+                                strokeDasharray={selectionState.primaryId === node.id ? undefined : '4 3'}
+                                pointerEvents="none"
+                            />
+                        )}
                         {selected.has(node.id) && (
                             <circle
                                 cx={position.x}
@@ -189,6 +227,17 @@ export function GameTreeCanvas({ tree, title, state }: GameTreeCanvasProps) {
                     </g>
                 );
             })}
-        </svg>
+                {selectionState.marqueeRect && <MarqueeRect rect={selectionState.marqueeRect} />}
+            </svg>
+            <SelectionBar count={selectionState.selection.size} onClear={selectionState.clearSelection} />
+            <CanvasControls
+                zoom={transform.zoom}
+                onZoomStep={zoomStep}
+                onFit={() => fit(bounds)}
+                onCenter={() => center(bounds)}
+                tool={selectionState.tool}
+                onToolChange={selectionState.setTool}
+            />
+        </div>
     );
 }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { GraphLessonPage } from './GraphLessonPage';
@@ -38,11 +38,23 @@ describe('GraphLessonPage', () => {
             expect(screen.getByText(lesson.guarantee)).toBeTruthy();
             expect(screen.getByText(lesson.misconception)).toBeTruthy();
             expect(screen.getByText(lesson.practice)).toBeTruthy();
-            expect(screen.getAllByRole('listitem')).toHaveLength(lesson.walkthrough.length);
+            const walkthrough = screen.getByRole('list', { name: `${lesson.title} walkthrough` });
+            expect(within(walkthrough).getAllByRole('listitem')).toHaveLength(lesson.walkthrough.length);
             expect(screen.getAllByRole('row')).toHaveLength(lesson.complexity.length + 1);
+
+            // The four-step flow and the summary render for every chapter.
+            for (const heading of ['What defines this algorithm?', 'Read the example, then follow one run.', 'Now run it with your own hands.', 'What to remember.']) {
+                expect(screen.getByRole('heading', { name: heading })).toBeTruthy();
+            }
+            for (const takeaway of lesson.takeaways) {
+                expect(screen.getByText(takeaway)).toBeTruthy();
+            }
+            expect(screen.getByText(lesson.tryIt.setup)).toBeTruthy();
+            expect(screen.getAllByRole('checkbox')).toHaveLength(lesson.tryIt.steps.length);
 
             const cta = screen.getByRole('link', { name: /Open interactive workspace/ });
             expect(cta.getAttribute('href')).toBe('/workspace/graphs');
+            expect(cta.textContent).toContain(lesson.tryIt.workspaceLabel);
         });
     }
 
@@ -65,6 +77,39 @@ describe('GraphLessonPage', () => {
         expect(screen.getAllByText('v=2').length).toBe(2);
         expect(screen.getByText('v=9')).toBeTruthy();
         expect(screen.getByText('MAX / MIN beside node = evaluating player')).toBeTruthy();
+    });
+
+    it('shows progress, hub return, and previous/next across the whole guide', () => {
+        renderLesson('/learn/graphs/dfs');
+
+        // DFS is lesson 5 of 11, right after the AVL tree chapter.
+        expect(screen.getByText(/Lesson 5 of 11/)).toBeTruthy();
+        expect(screen.getByRole('progressbar', { name: /lesson 5 of 11/ })).toBeTruthy();
+        expect(
+            screen.getByRole('link', { name: /Back to the learning guide/ }).getAttribute('href'),
+        ).toBe('/learn');
+        expect(screen.getByRole('link', { name: /PREVIOUS LESSON.*AVL tree/ }).getAttribute('href')).toBe('/learn/avl');
+        expect(
+            screen.getByRole('link', { name: /NEXT LESSON.*Breadth-first search/ }).getAttribute('href'),
+        ).toBe('/learn/graphs/bfs');
+    });
+
+    it('ends the guide at alpha-beta with a return to the hub', () => {
+        renderLesson('/learn/graphs/alpha-beta');
+
+        expect(screen.getByText(/Lesson 11 of 11/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: /GUIDE COMPLETE/ }).getAttribute('href')).toBe('/learn');
+    });
+
+    it('tracks the try-it checklist interactively', () => {
+        renderLesson('/learn/graphs/bfs');
+
+        const boxes = screen.getAllByRole('checkbox');
+        expect(screen.getByText(`0 of ${boxes.length} steps done`)).toBeTruthy();
+        fireEvent.click(boxes[0]);
+        expect(screen.getByText(`1 of ${boxes.length} steps done`)).toBeTruthy();
+        for (const box of boxes.slice(1)) fireEvent.click(box);
+        expect(screen.getByText(/you ran the idea, not just read it/)).toBeTruthy();
     });
 
     it('redirects unknown lesson ids to the learning hub', () => {

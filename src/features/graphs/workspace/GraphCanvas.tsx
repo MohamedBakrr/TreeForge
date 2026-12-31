@@ -1,4 +1,14 @@
 import { GraphModel, GraphNodeId } from '../../../graphs/core/types';
+import {
+    useCanvasViewport,
+    useMarqueeSelection,
+} from '../../../visualization/canvasViewport';
+import {
+    CanvasControls,
+    DotBackground,
+    MarqueeRect,
+    SelectionBar,
+} from '../../../visualization/canvasChrome';
 import { PlaybackState } from '../../../graphs/playback/playback';
 import {
     DEFAULT_SEARCH_NODE_STYLE,
@@ -18,7 +28,9 @@ export interface GraphCanvasProps {
 }
 
 /**
- * The raw graph, painted from playback state.
+ * The raw graph, painted from playback state. Read-only, but the camera
+ * and inspect-selection behave like the editor: drag pan (H/Space), wheel
+ * / pinch zoom, click / Shift+click / marquee to select vertices.
  *
  * Node fill/stroke follow the vertex lifecycle; metrics (g / static h / f)
  * render under the vertex as the run discovers them. Edge stroke shows
@@ -33,10 +45,19 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
 
     const xs = model.nodes.map((node) => node.x);
     const ys = model.nodes.map((node) => node.y);
-    const minX = Math.min(...xs) - 58;
-    const maxX = Math.max(...xs) + 58;
-    const minY = Math.min(...ys) - 58;
-    const maxY = Math.max(...ys) + 72;
+    const minX = (xs.length ? Math.min(...xs) : 0) - 58;
+    const maxX = (xs.length ? Math.max(...xs) : 0) + 58;
+    const minY = (ys.length ? Math.min(...ys) : 0) - 58;
+    const maxY = (ys.length ? Math.max(...ys) : 0) + 72;
+    const bounds = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+
+    const viewport = useCanvasViewport({ bounds, autoFit: true, autoFitKey: title, fitPadding: 16 });
+    const selectionState = useMarqueeSelection({
+        viewport,
+        nodes: model.nodes.map((node) => ({ id: node.id, x: node.x, y: node.y, radiusX: 21, radiusY: 21 })),
+        resetKey: model.nodes.map((node) => node.id).join(','),
+    });
+    const { transform, containerRef, viewBox, zoomStep, fit, center } = viewport;
 
     // Final path edges, keyed in traversal direction (both ways on undirected graphs).
     const pathEdges = new Set<string>();
@@ -49,12 +70,16 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
     }
 
     return (
-        <svg
-            viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`}
-            className="h-full w-full"
-            role="img"
-            aria-label={`Graph canvas: ${title}`}
-        >
+        <div ref={containerRef} className="relative h-full w-full overflow-hidden">
+            <DotBackground transform={transform} />
+            <svg
+                viewBox={viewBox}
+                preserveAspectRatio="none"
+                className="absolute inset-0 h-full w-full select-none"
+                role="group"
+                aria-label={`Graph canvas: ${title}`}
+                {...selectionState.svgProps}
+            >
             {directed && (
                 <defs>
                     <marker
@@ -142,7 +167,25 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
                 if (metrics?.f !== undefined && metrics.f !== null) metricParts.push(`f=${formatMetric(metrics.f)}`);
 
                 return (
-                    <g key={node.id} data-node-label={labels.get(node.id) ?? node.id} data-status={status ?? 'idle'}>
+                    <g
+                        key={node.id}
+                        data-node-label={labels.get(node.id) ?? node.id}
+                        data-status={status ?? 'idle'}
+                        aria-label={`Select node ${labels.get(node.id) ?? node.id}`}
+                        {...selectionState.nodeProps(node.id)}
+                    >
+                        {selectionState.selection.has(node.id) && (
+                            <circle
+                                cx={node.x}
+                                cy={node.y}
+                                r={27}
+                                fill="none"
+                                stroke="#6ee7d8"
+                                strokeWidth={selectionState.primaryId === node.id ? 2.5 : 2}
+                                strokeDasharray={selectionState.primaryId === node.id ? undefined : '4 3'}
+                                pointerEvents="none"
+                            />
+                        )}
                         {isStart && (
                             <text
                                 x={node.x}
@@ -209,6 +252,17 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
                     </g>
                 );
             })}
-        </svg>
+                {selectionState.marqueeRect && <MarqueeRect rect={selectionState.marqueeRect} />}
+            </svg>
+            <SelectionBar count={selectionState.selection.size} onClear={selectionState.clearSelection} />
+            <CanvasControls
+                zoom={transform.zoom}
+                onZoomStep={zoomStep}
+                onFit={() => fit(bounds)}
+                onCenter={() => center(bounds)}
+                tool={selectionState.tool}
+                onToolChange={selectionState.setTool}
+            />
+        </div>
     );
 }
