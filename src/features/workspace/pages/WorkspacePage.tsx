@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight, Check, Pause, Play, RotateCcw, Trash2, X } from 
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
 import { RepositoryLink } from '../../../app/RepositoryLink';
+import { SettingsPanel, SettingsPanelToggle } from '../../../app/SettingsPanel';
+import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
 import { AVLEngine } from '../../../trees/avl/engine';
 import { BSTEngine } from '../../../trees/bst/engine';
 import { BinaryTreeNode, NodeId } from '../../../trees/core/types';
@@ -62,6 +64,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
     const [speedMs, setSpeedMs] = useState(650);
     const [resultNotice, setResultNotice] = useState<string | null>(null);
     const [persistenceError, setPersistenceError] = useState<string | null>(initialWorkspace.error);
+    const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
     const traversalResultRef = useRef<HTMLDivElement>(null);
     const attachTraversalResult = useCallback((element: HTMLDivElement | null) => {
         traversalResultRef.current = element;
@@ -271,6 +274,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setIsTraversalPlaying(true);
         setResultNotice(null);
         setSelectedNodeId(null);
+        if (isMobileViewport()) setSettingsOpen(false);
     };
 
     const handleTraversal = () => {
@@ -282,6 +286,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setIsTraversalPlaying(true);
         setResultNotice(null);
         setSelectedNodeId(null);
+        if (isMobileViewport()) setSettingsOpen(false);
     };
 
     const moveTrace = (direction: -1 | 1) => {
@@ -354,13 +359,24 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-3 sm:gap-5">
                     <Link to="/learn" className="tf-nav-link hidden sm:inline-block">Learn</Link>
+                    <Link to="/workspace/custom" className="tf-nav-link hidden md:inline-block">My own tree</Link>
                     <Link to="/workspace/graphs" className="tf-nav-link hidden md:inline-block">Graph workspace</Link>
                     <RepositoryLink />
                 </nav>
             </header>
 
-            <main className="grid flex-1 grid-cols-1 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[220px_minmax(0,1fr)_240px]">
-                <aside className="order-2 grid grid-cols-1 gap-6 border-t border-border-main bg-[#0c0e0d] p-4 sm:grid-cols-2 lg:order-1 lg:block lg:border-r lg:border-t-0 lg:p-5">
+            <main
+                className={`relative grid flex-1 grid-cols-1 lg:min-h-[calc(100svh-4rem)] ${settingsOpen
+                    ? 'lg:grid-cols-[300px_minmax(0,1fr)]'
+                    : 'lg:grid-cols-[minmax(0,1fr)]'}`}
+            >
+                <SettingsPanel
+                    id="tree-workspace-settings"
+                    open={settingsOpen}
+                    onClose={() => setSettingsOpen(false)}
+                    label="Tree workspace settings"
+                    className="border-r border-border-main bg-[#0c0e0d] p-4 lg:sticky lg:top-0 lg:max-h-[100svh] lg:p-5"
+                >
                     <section aria-labelledby="workspace-controls-title">
                         <p className="tf-eyebrow">TREE OPERATIONS</p>
                         <h2 id="workspace-controls-title" className="mt-2 text-lg font-medium">Build the tree</h2>
@@ -405,7 +421,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                         </button>
                     </section>
 
-                    <section aria-labelledby="workspace-search-title" className="border-t border-border-main pt-5 lg:mt-7">
+                    <section aria-labelledby="workspace-search-title" className="mt-7 border-t border-border-main pt-5">
                         <p className="tf-eyebrow">SEARCH</p>
                         <h2 id="workspace-search-title" className="mt-2 text-base font-medium">Search for a value</h2>
                         <p className="mt-2 text-sm leading-5 text-text-secondary">
@@ -442,7 +458,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                         </form>
                     </section>
 
-                    <section aria-labelledby="workspace-traversal-title" className="border-t border-border-main pt-5 lg:mt-7">
+                    <section aria-labelledby="workspace-traversal-title" className="mt-7 border-t border-border-main pt-5">
                         <p className="tf-eyebrow">TRAVERSAL</p>
                         <h2 id="workspace-traversal-title" className="mt-2 text-base font-medium">Traversal order</h2>
                         <label htmlFor="traversal-order" className="sr-only">Choose traversal order</label>
@@ -467,7 +483,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                         </button>
                     </section>
 
-                    <section className="border-t border-border-main pt-5 sm:col-span-2 lg:mt-7">
+                    <section className="mt-7 border-t border-border-main pt-5">
                         <p className="tf-eyebrow">STRUCTURE</p>
                         <dl className="mt-3 divide-y divide-border-main text-sm">
                             <div className="flex justify-between gap-3 py-2">
@@ -480,15 +496,114 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                             </div>
                         </dl>
                     </section>
-                </aside>
+                    <section aria-label="Node inspector" className="mt-7 border-t border-border-main pt-5">
 
-                <section aria-label="Tree visualization" className="order-1 flex min-w-0 flex-col bg-main-bg lg:order-2">
+                    <p className="tf-eyebrow">INSPECTOR</p>
+                    <h2 className="mt-2 text-lg font-medium">Node details</h2>
+
+                    {inspectedNode ? (
+                        <>
+                            <p className="mt-6 font-mono text-4xl tracking-tight text-text-primary">{inspectedNode.value}</p>
+                            <p className="mt-1 text-sm text-text-secondary">
+                                {selectedNode ? 'Selected node' : 'Current trace node'}
+                            </p>
+                            {selectedNode && (
+                                <div className="mt-6 border-b border-border-main pb-5">
+                                    <form onSubmit={handleEditNode}>
+                                        <label htmlFor="edit-node-value" className="mb-2 block text-sm text-text-secondary">
+                                            Change value
+                                        </label>
+                                        <input
+                                            id="edit-node-value"
+                                            type="number"
+                                            step="1"
+                                            value={editValue}
+                                            onChange={(event) => {
+                                                setEditValue(event.target.value);
+                                                if (nodeError) setNodeError('');
+                                            }}
+                                            aria-describedby={nodeError ? 'edit-node-error' : undefined}
+                                            aria-invalid={Boolean(nodeError)}
+                                            className="tf-input"
+                                        />
+                                        {nodeError && (
+                                            <p id="edit-node-error" role="alert" className="mt-2 text-sm text-error">{nodeError}</p>
+                                        )}
+                                        <button type="submit" className="tf-button tf-button-secondary mt-3 w-full">
+                                            Update and reposition
+                                        </button>
+                                    </form>
+
+                                    <button
+                                        type="button"
+                                        onClick={handleDeleteNode}
+                                        className="tf-button mt-2 w-full border border-border-main bg-transparent text-text-secondary transition-colors hover:border-error hover:text-error"
+                                    >
+                                        <Trash2 aria-hidden="true" size={14} /> Delete node
+                                    </button>
+                                    <p className="mt-2 text-xs leading-5 text-text-muted">
+                                        Changing the value removes this node and inserts the new value to restore tree ordering.
+                                    </p>
+                                </div>
+                            )}
+                            <dl className="mt-6 divide-y divide-border-main border-y border-border-main text-sm">
+                                <div className="flex justify-between gap-3 py-3">
+                                    <dt className="text-text-secondary">Parent</dt>
+                                    <dd className="font-mono">{getValue(inspectedNode.parentId)}</dd>
+                                </div>
+                                <div className="flex justify-between gap-3 py-3">
+                                    <dt className="text-text-secondary">Left child</dt>
+                                    <dd className="font-mono">{getValue(inspectedNode.leftId)}</dd>
+                                </div>
+                                <div className="flex justify-between gap-3 py-3">
+                                    <dt className="text-text-secondary">Right child</dt>
+                                    <dd className="font-mono">{getValue(inspectedNode.rightId)}</dd>
+                                </div>
+                                <div className="flex justify-between gap-3 py-3">
+                                    <dt className="text-text-secondary">Depth</dt>
+                                    <dd className="font-mono">{inspectedDepth}</dd>
+                                </div>
+                                {treeType === 'avl' && (
+                                    <>
+                                        <div className="flex justify-between gap-3 py-3">
+                                            <dt className="text-text-secondary">Height</dt>
+                                            <dd className="font-mono">{inspectedNode.height ?? 0}</dd>
+                                        </div>
+                                        <div className="flex justify-between gap-3 py-3">
+                                            <dt className="text-text-secondary">Balance factor</dt>
+                                            <dd className="font-mono">{inspectedNode.balanceFactor ?? 0}</dd>
+                                        </div>
+                                    </>
+                                )}
+                            </dl>
+                            <p className="mt-5 text-sm leading-6 text-text-muted">
+                                {treeType === 'avl'
+                                    ? 'AVL balance is maintained by keeping left and right subtree heights within one.'
+                                    : 'Every value in the left subtree is smaller; every value in the right subtree is larger.'}
+                            </p>
+                        </>
+                    ) : (
+                        <p className="mt-4 text-sm leading-6 text-text-secondary">
+                            Select a node in the canvas or step through an operation to inspect its relationships.
+                        </p>
+                    )}
+                    </section>
+                </SettingsPanel>
+
+                <section aria-label="Tree visualization" className="flex min-w-0 flex-col bg-main-bg">
                     <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border-main px-4 py-3 sm:px-5">
-                        <div>
+                        <div className="flex min-w-0 items-center gap-3">
+                            <SettingsPanelToggle
+                                open={settingsOpen}
+                                onToggle={() => setSettingsOpen((open) => !open)}
+                                panelId="tree-workspace-settings"
+                            />
+                            <div>
                             <h2 className="text-sm font-medium">{treeType === 'avl' ? 'AVL search tree' : 'Binary search tree'}</h2>
                             <p className="mt-0.5 text-xs text-text-muted">
                                 Select a node to inspect it · {nodes.size} nodes · {treeDepth} levels
                             </p>
+                            </div>
                         </div>
                         <span className="font-mono text-[11px] text-text-muted">
                             {traversalOrder === 'inorder'
@@ -513,6 +628,15 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                 width={1000}
                                 height={650}
                             />
+                            {selectedNode && !settingsOpen && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSettingsOpen(true)}
+                                    className="tf-button tf-button-secondary absolute left-3 top-3 z-20 min-h-9 px-3 text-xs"
+                                >
+                                    Node {selectedNode.value} · inspect / edit
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -632,97 +756,6 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     </details>
                 </section>
 
-                <aside className="order-3 border-t border-border-main bg-[#0c0e0d] p-4 lg:border-l lg:border-t-0 lg:p-5">
-                    <p className="tf-eyebrow">INSPECTOR</p>
-                    <h2 className="mt-2 text-lg font-medium">Node details</h2>
-
-                    {inspectedNode ? (
-                        <>
-                            <p className="mt-6 font-mono text-4xl tracking-tight text-text-primary">{inspectedNode.value}</p>
-                            <p className="mt-1 text-sm text-text-secondary">
-                                {selectedNode ? 'Selected node' : 'Current trace node'}
-                            </p>
-                            {selectedNode && (
-                                <div className="mt-6 border-b border-border-main pb-5">
-                                    <form onSubmit={handleEditNode}>
-                                        <label htmlFor="edit-node-value" className="mb-2 block text-sm text-text-secondary">
-                                            Change value
-                                        </label>
-                                        <input
-                                            id="edit-node-value"
-                                            type="number"
-                                            step="1"
-                                            value={editValue}
-                                            onChange={(event) => {
-                                                setEditValue(event.target.value);
-                                                if (nodeError) setNodeError('');
-                                            }}
-                                            aria-describedby={nodeError ? 'edit-node-error' : undefined}
-                                            aria-invalid={Boolean(nodeError)}
-                                            className="tf-input"
-                                        />
-                                        {nodeError && (
-                                            <p id="edit-node-error" role="alert" className="mt-2 text-sm text-error">{nodeError}</p>
-                                        )}
-                                        <button type="submit" className="tf-button tf-button-secondary mt-3 w-full">
-                                            Update and reposition
-                                        </button>
-                                    </form>
-
-                                    <button
-                                        type="button"
-                                        onClick={handleDeleteNode}
-                                        className="tf-button mt-2 w-full border border-border-main bg-transparent text-text-secondary transition-colors hover:border-error hover:text-error"
-                                    >
-                                        <Trash2 aria-hidden="true" size={14} /> Delete node
-                                    </button>
-                                    <p className="mt-2 text-xs leading-5 text-text-muted">
-                                        Changing the value removes this node and inserts the new value to restore tree ordering.
-                                    </p>
-                                </div>
-                            )}
-                            <dl className="mt-6 divide-y divide-border-main border-y border-border-main text-sm">
-                                <div className="flex justify-between gap-3 py-3">
-                                    <dt className="text-text-secondary">Parent</dt>
-                                    <dd className="font-mono">{getValue(inspectedNode.parentId)}</dd>
-                                </div>
-                                <div className="flex justify-between gap-3 py-3">
-                                    <dt className="text-text-secondary">Left child</dt>
-                                    <dd className="font-mono">{getValue(inspectedNode.leftId)}</dd>
-                                </div>
-                                <div className="flex justify-between gap-3 py-3">
-                                    <dt className="text-text-secondary">Right child</dt>
-                                    <dd className="font-mono">{getValue(inspectedNode.rightId)}</dd>
-                                </div>
-                                <div className="flex justify-between gap-3 py-3">
-                                    <dt className="text-text-secondary">Depth</dt>
-                                    <dd className="font-mono">{inspectedDepth}</dd>
-                                </div>
-                                {treeType === 'avl' && (
-                                    <>
-                                        <div className="flex justify-between gap-3 py-3">
-                                            <dt className="text-text-secondary">Height</dt>
-                                            <dd className="font-mono">{inspectedNode.height ?? 0}</dd>
-                                        </div>
-                                        <div className="flex justify-between gap-3 py-3">
-                                            <dt className="text-text-secondary">Balance factor</dt>
-                                            <dd className="font-mono">{inspectedNode.balanceFactor ?? 0}</dd>
-                                        </div>
-                                    </>
-                                )}
-                            </dl>
-                            <p className="mt-5 text-sm leading-6 text-text-muted">
-                                {treeType === 'avl'
-                                    ? 'AVL balance is maintained by keeping left and right subtree heights within one.'
-                                    : 'Every value in the left subtree is smaller; every value in the right subtree is larger.'}
-                            </p>
-                        </>
-                    ) : (
-                        <p className="mt-4 text-sm leading-6 text-text-secondary">
-                            Select a node in the canvas or step through an operation to inspect its relationships.
-                        </p>
-                    )}
-                </aside>
             </main>
         </div>
     );

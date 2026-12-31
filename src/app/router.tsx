@@ -1,6 +1,7 @@
 import { createBrowserRouter, Link } from 'react-router-dom'
 import { LandingPage } from '../features/landing/pages/LandingPage'
 import { WorkspacePage } from '../features/workspace/pages/WorkspacePage'
+import { CustomTreeWorkspacePage } from '../features/workspace/pages/CustomTreeWorkspacePage'
 import { LearningHub } from '../features/learning/pages/LearningHub'
 import { TreeLessonPage } from '../features/learning/pages/TreeLessonPage'
 import { GraphLessonPage } from '../features/graphs/lessons/GraphLessonPage'
@@ -48,6 +49,11 @@ export const router = createBrowserRouter([
     {
         path: '/workspace/:treeType',
         element: <WorkspacePage />,
+    },
+    {
+        // Static "custom" outranks :treeType for /workspace/custom.
+        path: '/workspace/custom',
+        element: <CustomTreeWorkspacePage />,
     },
     {
         // Static "graphs" outranks :treeType for /workspace/graphs.

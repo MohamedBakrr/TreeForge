@@ -10,6 +10,7 @@ import { RepositoryLink } from './RepositoryLink';
 const NAV_ITEMS = [
     { to: '/learn', label: 'Learn' },
     { to: '/workspace/bst', label: 'Tree workspace' },
+    { to: '/workspace/custom', label: 'My own tree' },
     { to: '/workspace/graphs', label: 'Graph workspace' },
 ] as const;
 
@@ -75,6 +76,7 @@ export function SiteFooter() {
                     <div className="mt-3 space-y-2 text-text-secondary">
                         <p><Link className="transition-colors hover:text-accent-lime" to="/workspace/bst">BST workspace</Link></p>
                         <p><Link className="transition-colors hover:text-accent-lime" to="/workspace/avl">AVL workspace</Link></p>
+                        <p><Link className="transition-colors hover:text-accent-lime" to="/workspace/custom">Build your own tree</Link></p>
                         <p><Link className="transition-colors hover:text-accent-lime" to="/workspace/graphs">Graph workspace</Link></p>
                     </div>
                 </nav>

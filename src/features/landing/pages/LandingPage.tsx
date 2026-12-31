@@ -71,6 +71,9 @@ export function LandingPage() {
                             <Link to="/workspace/bst" className="tf-button tf-button-primary px-5">
                                 Build a tree <ArrowRight aria-hidden="true" size={16} />
                             </Link>
+                            <Link to="/workspace/custom" className="tf-button tf-button-secondary px-5">
+                                Build your own tree
+                            </Link>
                             <Link to="/workspace/graphs" className="tf-button tf-button-secondary px-5">
                                 Build a graph
                             </Link>
@@ -164,8 +167,8 @@ export function LandingPage() {
                             <p className="tf-eyebrow">01 / TREES</p>
                             <h3 className="mt-3 text-2xl">Build a tree, then search it</h3>
                             <p className="mt-3 text-sm leading-6 text-text-secondary">
-                                Insert values into a BST or AVL tree, run a value search down the comparison path,
-                                and play every traversal step by step.
+                                Insert values into a BST or AVL tree — or build your own free-form tree with
+                                unlimited children — then play every search and traversal step by step.
                             </p>
                             <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-accent-lime">
                                 Open the tree workspace <ArrowRight aria-hidden="true" size={16} className="transition-transform group-hover:translate-x-1" />

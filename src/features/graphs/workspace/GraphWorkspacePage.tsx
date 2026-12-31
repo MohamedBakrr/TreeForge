@@ -1,7 +1,16 @@
-import { Eraser, MousePointer2, Plus, RotateCcw, Spline, Trash2 } from 'lucide-react';
+import { ArrowLeft, Eraser, MousePointer2, Plus, RotateCcw, Spline, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SiteFooter, SiteHeader } from '../../../app/SiteChrome';
+import { SettingsPanel, SettingsPanelToggle } from '../../../app/SettingsPanel';
+import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
+import {
+    GRAPH_TO_TREE_LABELS,
+    GraphToTreeMethod,
+    GraphToTreeResult,
+    NON_TREE_EDGE_LABELS,
+    convertGraphToTree,
+} from '../../../graphs/convert/graphToTree';
 import {
     addEdge,
     addNode,
@@ -45,6 +54,7 @@ import { GameTreeCanvas } from './GameTreeCanvas';
 import { GraphCanvas } from './GraphCanvas';
 import { EditorTool, GraphEditorCanvas } from './GraphEditorCanvas';
 import { readCustomGraph, starterGraph, writeCustomGraph } from './customGraphStorage';
+import { GraphTreeCanvas } from './GraphTreeCanvas';
 import { OccurrenceTreeCanvas } from './OccurrenceTreeCanvas';
 import { formatMetric } from './statusStyles';
 
@@ -101,6 +111,17 @@ export function GraphWorkspacePage() {
     const [selectedEdgeId, setSelectedEdgeId] = useState<GraphEdgeId | null>(null);
     const [connectFromId, setConnectFromId] = useState<GraphNodeId | null>(null);
     const [editorNotice, setEditorNotice] = useState<string | null>(null);
+    const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
+    const [convertMethod, setConvertMethod] = useState<GraphToTreeMethod>('bfs');
+    const [showNonTreeEdges, setShowNonTreeEdges] = useState(true);
+    // Snapshot of the model/start the conversion was computed from: editing
+    // the graph or changing the start invalidates it instead of showing a
+    // stale tree. The original graph model is never mutated by converting.
+    const [conversion, setConversion] = useState<{
+        result: GraphToTreeResult;
+        model: GraphModel;
+        startId: GraphNodeId | null;
+    } | null>(null);
 
     const searchMode = isSearchAlgorithm(algorithm);
     const searchExample = searchMode ? getSearchExample(exampleId) : undefined;
@@ -153,6 +174,7 @@ export function GraphWorkspacePage() {
         }
         setRun(null);
         setError(null);
+        setConversion(null);
     };
 
     const switchAlgorithm = (next: AlgorithmId) => {
@@ -175,6 +197,7 @@ export function GraphWorkspacePage() {
         setCustomModel(next);
         setRun(null);
         setError(null);
+        setConversion(null);
     };
 
     const handleAddNode = (x: number, y: number) => {
@@ -237,7 +260,25 @@ export function GraphWorkspacePage() {
     const selectedNode = customModel.nodes.find((node) => node.id === selectedNodeId) ?? null;
     const selectedEdge = customModel.edges.find((edge) => edge.id === selectedEdgeId) ?? null;
 
+    const activeConversion = conversion && searchMode && activeModel
+        && conversion.model === activeModel && conversion.startId === startId
+        ? conversion.result
+        : null;
+
+    const handleConvert = () => {
+        if (!activeModel || activeModel.nodes.length === 0) return;
+        setConversion({
+            result: convertGraphToTree(activeModel, convertMethod, startId),
+            model: activeModel,
+            startId,
+        });
+        setError(null);
+        if (isMobileViewport()) setSettingsOpen(false);
+    };
+
     const handleRun = () => {
+        setConversion(null);
+        if (isMobileViewport()) setSettingsOpen(false);
         setError(null);
 
         if (!isSearchAlgorithm(algorithm)) {
@@ -303,13 +344,24 @@ export function GraphWorkspacePage() {
                     </div>
                     <p className="max-w-md text-sm leading-6 text-text-secondary">
                         Run an algorithm on a built-in example — or build your own graph node by node — then step
-                        through the event trace while the canvas, search tree, and result panel update together.
+                        through the event trace, or convert the graph into a BFS, DFS, or minimum spanning tree.
+                        Prefer a free-form tree? <Link to="/workspace/custom" className="font-medium text-accent-lime hover:text-accent-lime-hover">Build your own tree</Link>.
                     </p>
                 </header>
 
-                <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-                    <div className="flex flex-col gap-6">
-                        <section aria-labelledby="run-setup-title" className="tf-panel p-4 sm:p-5">
+                <div
+                    className={`relative mt-8 grid gap-6 ${settingsOpen
+                        ? 'lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]'
+                        : 'lg:grid-cols-[minmax(0,1fr)]'}`}
+                >
+                    <SettingsPanel
+                        id="graph-workspace-settings"
+                        open={settingsOpen}
+                        onClose={() => setSettingsOpen(false)}
+                        label="Graph workspace settings"
+                        className="tf-panel self-start p-4 sm:p-5 lg:sticky lg:top-24 lg:max-h-[calc(100svh-7rem)]"
+                    >
+                        <section aria-labelledby="run-setup-title">
                             <p id="run-setup-title" className="tf-eyebrow">RUN SETUP</p>
 
                             <fieldset className="mt-4">
@@ -336,7 +388,7 @@ export function GraphWorkspacePage() {
                                         <button
                                             type="button"
                                             aria-pressed={source === 'example'}
-                                            onClick={() => { setSource('example'); setRun(null); setError(null); }}
+                                            onClick={() => { setSource('example'); setRun(null); setError(null); setConversion(null); }}
                                             className={`tf-button tf-button-secondary min-h-10 px-3 ${source === 'example' ? PICK_PRESSED : PICK_IDLE}`}
                                         >
                                             Examples
@@ -344,7 +396,7 @@ export function GraphWorkspacePage() {
                                         <button
                                             type="button"
                                             aria-pressed={source === 'custom'}
-                                            onClick={() => { setSource('custom'); setRun(null); setError(null); }}
+                                            onClick={() => { setSource('custom'); setRun(null); setError(null); setConversion(null); }}
                                             className={`tf-button tf-button-secondary min-h-10 px-3 ${source === 'custom' ? PICK_PRESSED : PICK_IDLE}`}
                                         >
                                             Build your own
@@ -642,45 +694,171 @@ export function GraphWorkspacePage() {
                             </button>
                         </section>
 
-                        <section aria-labelledby="playback-title" className="tf-panel p-4 sm:p-5">
-                            <p id="playback-title" className="tf-eyebrow">PLAYBACK</p>
-                            <PlaybackControls playback={playback} className="mt-3" />
-                            {searchMode && (
-                                <div className="mt-5">
-                                    <p className="tf-eyebrow">FRONTIER</p>
-                                    {playbackState.frontier.length === 0 ? (
-                                        <p className="mt-2 text-sm leading-6 text-text-muted">
-                                            Empty — nothing is waiting to expand.
-                                        </p>
-                                    ) : (
-                                        <ul className="mt-2 flex flex-wrap gap-2">
-                                            {playbackState.frontier.map((nodeId, position) => (
-                                                <li
-                                                    key={`${nodeId}-${position}`}
-                                                    className="border border-border-main px-2 py-0.5 font-mono text-xs text-text-secondary"
-                                                >
-                                                    {labelMap.get(nodeId) ?? nodeId}
+
+                        {searchMode && (
+                            <section aria-labelledby="convert-title" className="mt-7 border-t border-border-main pt-5">
+                                <p id="convert-title" className="tf-eyebrow">CONVERT TO TREE</p>
+                                <p className="mt-2 text-sm leading-5 text-text-secondary">
+                                    Turn this graph into a spanning tree or forest, rooted at the
+                                    Start node. Unreached components become extra trees.
+                                </p>
+                                <fieldset className="mt-4">
+                                    <legend className="text-sm text-text-secondary">Method</legend>
+                                    <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Conversion method">
+                                        {([
+                                            ['bfs', 'BFS tree'],
+                                            ['dfs', 'DFS tree'],
+                                            ['mst', 'MST · Kruskal'],
+                                        ] as const).map(([id, label]) => (
+                                            <button
+                                                key={id}
+                                                type="button"
+                                                aria-pressed={convertMethod === id}
+                                                onClick={() => setConvertMethod(id)}
+                                                className={`tf-button tf-button-secondary min-h-9 px-3 text-xs ${convertMethod === id ? PICK_PRESSED : PICK_IDLE}`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </fieldset>
+                                {activeModel?.direction === 'directed' && (
+                                    <p className="mt-3 text-xs leading-5 text-warning">
+                                        {convertMethod === 'mst'
+                                            ? 'MST is an undirected notion: directed edges are treated as undirected for Kruskal.'
+                                            : 'BFS/DFS follow edge direction; nodes unreachable from Start root their own trees.'}
+                                    </p>
+                                )}
+                                <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-text-secondary">
+                                    <input
+                                        type="checkbox"
+                                        aria-label="Show non-tree edges"
+                                        checked={showNonTreeEdges}
+                                        onChange={(event) => setShowNonTreeEdges(event.target.checked)}
+                                        className="h-4 w-4 accent-[#c4ff68]"
+                                    />
+                                    Show non-tree edges (dashed)
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={handleConvert}
+                                    disabled={!activeModel || activeModel.nodes.length === 0}
+                                    className="tf-button tf-button-primary mt-4 w-full disabled:opacity-50"
+                                >
+                                    {activeConversion ? 'Re-run conversion' : 'Convert to tree'}
+                                </button>
+                                <p className="mt-2 text-xs leading-5 text-text-muted">
+                                    Works on the example and on your own graph. Converting never
+                                    changes the graph — go back any time. Editing the graph or
+                                    changing Start clears the conversion.
+                                </p>
+                            </section>
+                        )}
+                    </SettingsPanel>
+
+                    <div className="flex min-w-0 flex-col gap-6">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <SettingsPanelToggle
+                                open={settingsOpen}
+                                onToggle={() => setSettingsOpen((open) => !open)}
+                                panelId="graph-workspace-settings"
+                            />
+                            <span className="font-mono text-[11px] uppercase text-text-muted">
+                                {settingsOpen ? 'Hide settings for a wider canvas' : 'Canvas expanded · playback stays below'}
+                            </span>
+                        </div>
+                        {activeConversion ? (
+                            <section aria-labelledby="converted-title" className="tf-panel p-4 sm:p-5">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <p id="converted-title" className="tf-eyebrow">CONVERTED TREE</p>
+                                        <h2 className="mt-2 text-lg font-medium">
+                                            {GRAPH_TO_TREE_LABELS[activeConversion.method]}
+                                            {activeConversion.roots.length > 1 ? ` · forest of ${activeConversion.roots.length} trees` : ''}
+                                        </h2>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setConversion(null)}
+                                        className="tf-button tf-button-secondary min-h-10 px-3 text-sm"
+                                    >
+                                        <ArrowLeft aria-hidden="true" size={15} /> Back to graph
+                                    </button>
+                                </div>
+
+                                <figure className="tf-canvas-bg mt-4 rounded-2xl border border-border-main p-3">
+                                    <GraphTreeCanvas
+                                        conversion={activeConversion}
+                                        labels={labelMap}
+                                        showNonTreeEdges={showNonTreeEdges}
+                                    />
+                                    <figcaption className="mt-3 font-mono text-[11px] leading-5 text-text-muted">
+                                        solid lime = tree edge (weight beside it) · dashed violet = non-tree edge with its classification
+                                    </figcaption>
+                                </figure>
+
+                                <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-text-secondary">
+                                    <input
+                                        type="checkbox"
+                                        aria-label="Show non-tree edges in tree view"
+                                        checked={showNonTreeEdges}
+                                        onChange={(event) => setShowNonTreeEdges(event.target.checked)}
+                                        className="h-4 w-4 accent-[#c4ff68]"
+                                    />
+                                    Show non-tree edges (dashed)
+                                </label>
+
+                                <dl className="mt-4 grid grid-cols-2 gap-px border border-border-main bg-border-main text-sm sm:grid-cols-3">
+                                    {[
+                                        ['Method', GRAPH_TO_TREE_LABELS[activeConversion.method]],
+                                        [activeConversion.roots.length === 1 ? 'Root' : 'Roots', activeConversion.roots.map((rootId) => labelMap.get(rootId) ?? rootId).join(', ')],
+                                        ['Nodes', String(activeConversion.nodeCount)],
+                                        ['Tree edges', String(activeConversion.treeEdges.length)],
+                                        ['Non-tree edges', String(activeConversion.nonTreeEdges.length)],
+                                        [activeConversion.method === 'mst' ? 'MST cost' : 'Tree weight', formatMetric(activeConversion.totalWeight)],
+                                    ].map(([term, value]) => (
+                                        <div key={term} className="bg-[#0c0e0d] px-3 py-2">
+                                            <dt className="text-xs text-text-muted">{term}</dt>
+                                            <dd className="mt-0.5 font-mono text-text-primary">{value}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+
+                                {activeConversion.directedTreatedAsUndirected && (
+                                    <p className="mt-3 text-xs leading-5 text-warning">
+                                        This graph is directed; Kruskal treated every edge as undirected.
+                                    </p>
+                                )}
+                                {activeConversion.roots.length > 1 && (
+                                    <p className="mt-3 text-xs leading-5 text-text-muted">
+                                        The graph is not fully connected from Start, so each unreached
+                                        component is shown as its own tree in the forest.
+                                    </p>
+                                )}
+                                {showNonTreeEdges && activeConversion.nonTreeEdges.length > 0 && (
+                                    <div className="mt-4">
+                                        <p className="tf-eyebrow">NON-TREE EDGES</p>
+                                        <ul aria-label="Non-tree edges" className="mt-2 flex flex-wrap gap-2">
+                                            {activeConversion.nonTreeEdges.map((edge) => (
+                                                <li key={edge.edgeId} className="tf-chip">
+                                                    {labelMap.get(edge.sourceId) ?? edge.sourceId}
+                                                    {' — '}
+                                                    {labelMap.get(edge.targetId) ?? edge.targetId}
+                                                    {' · '}{NON_TREE_EDGE_LABELS[edge.kind]}
+                                                    {' · w '}{formatMetric(edge.weight)}
                                                 </li>
                                             ))}
                                         </ul>
-                                    )}
-                                </div>
-                            )}
-                        </section>
-
-                        <section aria-labelledby="result-title" className="tf-panel p-4 sm:p-5">
-                            <p id="result-title" className="tf-eyebrow">RESULT</p>
-                            {!run && (
-                                <p className="mt-2 text-sm leading-6 text-text-muted">
-                                    No run yet — the summary appears once you press Run algorithm.
-                                </p>
-                            )}
-                            {searchRun && <SearchResultSummary run={searchRun} labels={labelMap} done={done} />}
-                            {gameRun && <GameResultSummary run={gameRun} tree={gameTree} done={done} />}
-                        </section>
-                    </div>
-
-                    <div className="flex flex-col gap-6">
+                                    </div>
+                                )}
+                                {!showNonTreeEdges && activeConversion.nonTreeEdges.length > 0 && (
+                                    <p className="mt-3 text-xs text-text-muted">
+                                        {activeConversion.nonTreeEdges.length} non-tree edge{activeConversion.nonTreeEdges.length === 1 ? ' is' : 's are'} hidden.
+                                    </p>
+                                )}
+                            </section>
+                        ) : (
+                            <>
                         <section aria-labelledby="canvas-title" className="tf-panel p-4 sm:p-5">
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
                                 <p id="canvas-title" className="tf-eyebrow">LIVE CANVAS</p>
@@ -754,6 +932,45 @@ export function GraphWorkspacePage() {
                             )}
                         </section>
 
+                        <div className="grid items-start gap-6 xl:grid-cols-[1.15fr_1fr]">
+                        <section aria-labelledby="playback-title" className="tf-panel p-4 sm:p-5">
+                            <p id="playback-title" className="tf-eyebrow">PLAYBACK</p>
+                            <PlaybackControls playback={playback} className="mt-3" />
+                            {searchMode && (
+                                <div className="mt-5">
+                                    <p className="tf-eyebrow">FRONTIER</p>
+                                    {playbackState.frontier.length === 0 ? (
+                                        <p className="mt-2 text-sm leading-6 text-text-muted">
+                                            Empty — nothing is waiting to expand.
+                                        </p>
+                                    ) : (
+                                        <ul className="mt-2 flex flex-wrap gap-2">
+                                            {playbackState.frontier.map((nodeId, position) => (
+                                                <li
+                                                    key={`${nodeId}-${position}`}
+                                                    className="border border-border-main px-2 py-0.5 font-mono text-xs text-text-secondary"
+                                                >
+                                                    {labelMap.get(nodeId) ?? nodeId}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </div>
+                            )}
+                        </section>
+
+                        <section aria-labelledby="result-title" className="tf-panel p-4 sm:p-5">
+                            <p id="result-title" className="tf-eyebrow">RESULT</p>
+                            {!run && (
+                                <p className="mt-2 text-sm leading-6 text-text-muted">
+                                    No run yet — the summary appears once you press Run algorithm.
+                                </p>
+                            )}
+                            {searchRun && <SearchResultSummary run={searchRun} labels={labelMap} done={done} />}
+                            {gameRun && <GameResultSummary run={gameRun} tree={gameTree} done={done} />}
+                        </section>
+                        </div>
+
                         <section aria-labelledby="trace-title" className="tf-panel p-4 sm:p-5">
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
                                 <p id="trace-title" className="tf-eyebrow">EVENT TRACE</p>
@@ -788,6 +1005,9 @@ export function GraphWorkspacePage() {
                                 </ol>
                             )}
                         </section>
+
+                            </>
+                        )}
 
                         <p className="text-sm leading-6 text-text-secondary">
                             Want the rules behind what you are watching?
