@@ -167,4 +167,65 @@ describe('GraphWorkspacePage', () => {
         const current = container.querySelector('li[aria-current="step"]');
         expect(current).toBe(rows[rows.length - 1]);
     }, 20_000);
+
+    it('converts the example graph to a BFS tree and back without losing it', () => {
+        const { container } = renderWorkspace();
+        click('Convert to tree');
+
+        expect(screen.getByRole('heading', { name: /BFS spanning tree/ })).toBeTruthy();
+        expect(container.querySelector('svg[aria-label^="Converted BFS tree"]')).toBeTruthy();
+        expect(container.querySelector('g[data-tree-node="A"][data-root="true"]')).toBeTruthy();
+        expect(screen.getByText('Tree edges')).toBeTruthy();
+        expect(screen.getByText('Non-tree edges')).toBeTruthy();
+        // The diamond leaves at least one classified non-tree edge listed.
+        expect(screen.getByLabelText('Non-tree edges')).toBeTruthy();
+
+        // Hiding non-tree edges removes the list and the dashed curves.
+        fireEvent.click(screen.getByLabelText('Show non-tree edges in tree view'));
+        expect(screen.queryByLabelText('Non-tree edges')).toBeNull();
+        expect(container.querySelector('[data-non-tree-edge]')).toBeNull();
+
+        click('Back to graph');
+        expect(container.querySelector('svg[aria-label="Graph canvas: Diamond and tail"]')).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: /BFS spanning tree/ })).toBeNull();
+    });
+
+    it('converts with Kruskal MST and reports the cost', () => {
+        renderWorkspace();
+        click('MST · Kruskal');
+        expect(screen.getByRole('button', { name: 'MST · Kruskal' }).getAttribute('aria-pressed')).toBe('true');
+        click('Convert to tree');
+
+        expect(screen.getByRole('heading', { name: /Minimum spanning tree \(Kruskal\)/ })).toBeTruthy();
+        expect(screen.getByText('MST cost')).toBeTruthy();
+        expect(screen.getAllByText(/would form a cycle/).length).toBeGreaterThan(0);
+    });
+
+    it('converts the custom graph too', () => {
+        const { container } = renderWorkspace();
+        click('Build your own');
+        click('DFS tree');
+        click('Convert to tree');
+
+        expect(screen.getByRole('heading', { name: /DFS spanning tree/ })).toBeTruthy();
+        expect(container.querySelector('svg[aria-label^="Converted DFS tree"]')).toBeTruthy();
+        click('Back to graph');
+        expect(screen.getByText(/nodes · .* edges · saved on this device/)).toBeTruthy();
+    });
+
+    it('hides settings into the side panel while playback stays below the canvas', () => {
+        renderWorkspace();
+        const toggle = screen.getByRole('button', { name: 'Hide settings' });
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+        fireEvent.click(toggle);
+        expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded')).toBe('false');
+        // Run setup leaves the accessibility tree; playback/result remain.
+        expect(screen.queryByRole('button', { name: 'Run algorithm' })).toBeNull();
+        expect(screen.getByText('PLAYBACK')).toBeTruthy();
+        expect(screen.getByText('RESULT')).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+        expect(screen.getByRole('button', { name: 'Run algorithm' })).toBeTruthy();
+    });
 });
