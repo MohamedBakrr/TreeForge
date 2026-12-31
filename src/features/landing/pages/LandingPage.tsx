@@ -1,7 +1,7 @@
 import { ArrowDownRight, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
-import { RepositoryLink } from '../../../app/RepositoryLink';
+import { SiteFooter, SiteHeader } from '../../../app/SiteChrome';
 import { graphLessonList } from '../../graphs/lessons/graphLessons';
 
 const treeNodes = [
@@ -49,30 +49,7 @@ export function LandingPage() {
                 description="Learn trees, graph search, and game trees visually: build BST and AVL trees, then trace DFS, BFS, Dijkstra, A*, minimax, and alpha-beta step by step."
                 path="/"
             />
-            <header className="mx-auto max-w-[1360px] px-[var(--page-gutter)]">
-                <div className="flex h-[76px] items-center justify-between border-b border-border-main">
-                    <Link to="/" aria-label="TreeForge home" className="flex shrink-0 items-center gap-3">
-                        <img src="/treeforge.svg" alt="" className="h-9 w-9" />
-                        <span className="hidden text-xs font-semibold tracking-[0.2em] text-text-primary min-[380px]:inline">
-                            TREEFORGE
-                        </span>
-                    </Link>
-
-                    <nav aria-label="Main navigation" className="flex items-center gap-2 text-sm sm:gap-5">
-                        <RepositoryLink />
-                        <Link to="/learn" className="hidden text-text-secondary transition-colors hover:text-text-primary sm:inline">Learn</Link>
-                        <Link
-                            to="/workspace/bst"
-                            aria-label="Open the binary search tree workspace"
-                            className="tf-button tf-button-secondary min-h-10 shrink-0 whitespace-nowrap px-3 sm:px-4"
-                        >
-                            <span className="sm:hidden">Workspace</span>
-                            <span className="hidden sm:inline">Open workspace</span>
-                            <ArrowRight aria-hidden="true" size={15} />
-                        </Link>
-                    </nav>
-                </div>
-            </header>
+            <SiteHeader />
 
             <main>
                 <section className="mx-auto grid max-w-[1360px] items-center gap-12 px-[var(--page-gutter)] pb-16 pt-14 md:pt-20 lg:min-h-[min(760px,calc(100svh-76px))] lg:grid-cols-[minmax(0,1.08fr)_minmax(360px,0.92fr)] lg:gap-10 lg:py-16">
@@ -94,6 +71,9 @@ export function LandingPage() {
                             <Link to="/workspace/bst" className="tf-button tf-button-primary px-5">
                                 Build a tree <ArrowRight aria-hidden="true" size={16} />
                             </Link>
+                            <Link to="/workspace/graphs" className="tf-button tf-button-secondary px-5">
+                                Build a graph
+                            </Link>
                             <Link to="/learn" className="tf-button tf-button-secondary px-5">
                                 Explore the guide
                             </Link>
@@ -104,7 +84,7 @@ export function LandingPage() {
                         </p>
                     </div>
 
-                    <figure className="relative min-w-0 border border-border-main bg-[#0d0f0e] p-4 sm:p-6">
+                    <figure className="tf-panel tf-canvas-bg relative min-w-0 p-4 sm:p-6">
                         <div className="mb-5 flex items-start justify-between gap-4 border-b border-border-main pb-4">
                             <div>
                                 <p className="font-mono text-xs text-text-muted">STRUCTURE STUDY / 01</p>
@@ -174,6 +154,35 @@ export function LandingPage() {
                             </Link>
                         </figcaption>
                     </figure>
+                </section>
+
+                <section aria-labelledby="journey-title" className="mx-auto max-w-[1360px] px-[var(--page-gutter)] pb-16">
+                    <p className="tf-eyebrow text-accent-lime">CHOOSE YOUR PATH</p>
+                    <h2 id="journey-title" className="mt-3 text-3xl md:text-4xl">Two labs, one way of thinking.</h2>
+                    <div className="mt-8 grid gap-4 md:grid-cols-2">
+                        <Link to="/workspace/bst" className="tf-card group p-6 sm:p-8">
+                            <p className="tf-eyebrow">01 / TREES</p>
+                            <h3 className="mt-3 text-2xl">Build a tree, then search it</h3>
+                            <p className="mt-3 text-sm leading-6 text-text-secondary">
+                                Insert values into a BST or AVL tree, run a value search down the comparison path,
+                                and play every traversal step by step.
+                            </p>
+                            <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-accent-lime">
+                                Open the tree workspace <ArrowRight aria-hidden="true" size={16} className="transition-transform group-hover:translate-x-1" />
+                            </span>
+                        </Link>
+                        <Link to="/workspace/graphs" className="tf-card group p-6 sm:p-8">
+                            <p className="tf-eyebrow">02 / GRAPHS</p>
+                            <h3 className="mt-3 text-2xl">Draw a graph, then run the search</h3>
+                            <p className="mt-3 text-sm leading-6 text-text-secondary">
+                                Place your own nodes and weighted edges, pick a start and a goal, and run DFS, BFS,
+                                UCS, Dijkstra, or A* with a full result panel.
+                            </p>
+                            <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-accent-lime">
+                                Open the graph workspace <ArrowRight aria-hidden="true" size={16} className="transition-transform group-hover:translate-x-1" />
+                            </span>
+                        </Link>
+                    </div>
                 </section>
 
                 <section className="border-y border-border-main bg-[#0c0e0d]">
@@ -266,14 +275,7 @@ export function LandingPage() {
                     </div>
                 </section>
             </main>
-
-            <footer className="border-t border-border-main">
-                <div className="mx-auto flex max-w-[1360px] flex-col gap-3 px-[var(--page-gutter)] py-6 text-xs text-text-muted sm:flex-row sm:items-center sm:justify-between">
-                    <span className="font-semibold tracking-[0.18em] text-text-secondary">TREEFORGE</span>
-                    <span>A hands-on guide to trees, graph search, and game trees.</span>
-                    <Link to="/learn" className="transition-colors hover:text-text-primary">Learning guide</Link>
-                </div>
-            </footer>
+            <SiteFooter />
         </div>
     );
 }

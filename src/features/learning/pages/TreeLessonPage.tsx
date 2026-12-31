@@ -1,7 +1,7 @@
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
-import { RepositoryLink } from '../../../app/RepositoryLink';
+import { SiteFooter, SiteHeader } from '../../../app/SiteChrome';
 
 interface DiagramNode {
     value: string;
@@ -197,17 +197,7 @@ export function TreeLessonPage() {
                 description={`${lesson.subtitle} Learn the key invariant, follow an operation walkthrough, and review time and space complexity.`}
                 path={`/learn/${treeType}`}
             />
-            <header className="mx-auto max-w-[1280px] px-[var(--page-gutter)]">
-                <div className="flex h-[76px] items-center justify-between border-b border-border-main">
-                    <Link to="/" className="text-xs font-semibold tracking-[0.2em]">TREEFORGE</Link>
-                    <nav aria-label="Main navigation" className="flex items-center gap-3 sm:gap-5">
-                        <Link to="/learn" className="inline-flex items-center gap-2 text-sm text-text-secondary transition-colors hover:text-text-primary">
-                            <ArrowLeft aria-hidden="true" size={15} /> All concepts
-                        </Link>
-                        <RepositoryLink />
-                    </nav>
-                </div>
-            </header>
+            <SiteHeader />
 
             <main className="mx-auto max-w-[1120px] px-[var(--page-gutter)] pb-24">
                 <article>
@@ -320,6 +310,7 @@ export function TreeLessonPage() {
                     </section>
                 </article>
             </main>
+            <SiteFooter />
         </div>
     );
 }

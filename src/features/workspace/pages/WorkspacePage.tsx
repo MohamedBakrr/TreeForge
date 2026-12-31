@@ -8,10 +8,10 @@ import { BSTEngine } from '../../../trees/bst/engine';
 import { BinaryTreeNode, NodeId } from '../../../trees/core/types';
 import { TraceBuilder, TraceEvent } from '../../../trees/trace/events';
 import { TreeCanvas } from '../../../visualization/TreeCanvas';
+import { searchTreeValue, traverseTree, TraversalOrder, TreeSearchResult } from '../../../trees/search/treeSearch';
 import { readWorkspaceSnapshot, writeWorkspaceSnapshot } from '../workspaceStorage';
 
 type WorkspaceEngine = BSTEngine | AVLEngine;
-type TraversalOrder = 'inorder' | 'preorder' | 'postorder' | 'levelorder';
 
 function createEngine(treeType: 'bst' | 'avl'): WorkspaceEngine {
     return treeType === 'avl' ? new AVLEngine() : new BSTEngine();
@@ -56,6 +56,10 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
     const [selectedNodeId, setSelectedNodeId] = useState<NodeId | null>(null);
     const [traversalResult, setTraversalResult] = useState<number[] | null>(null);
     const [isTraversalPlaying, setIsTraversalPlaying] = useState(false);
+    const [searchValue, setSearchValue] = useState('');
+    const [searchError, setSearchError] = useState('');
+    const [searchResult, setSearchResult] = useState<TreeSearchResult | null>(null);
+    const [speedMs, setSpeedMs] = useState(650);
     const [resultNotice, setResultNotice] = useState<string | null>(null);
     const [persistenceError, setPersistenceError] = useState<string | null>(initialWorkspace.error);
     const traversalResultRef = useRef<HTMLDivElement>(null);
@@ -133,6 +137,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setActiveTrace([]);
         setCurrentStepIndex(-1);
         setTraversalResult(null);
+        setSearchResult(null);
         setIsTraversalPlaying(false);
         setResultNotice(null);
     };
@@ -153,9 +158,9 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
             return;
         }
 
-        const timer = window.setTimeout(() => setCurrentStepIndex((index) => index + 1), 650);
+        const timer = window.setTimeout(() => setCurrentStepIndex((index) => index + 1), speedMs);
         return () => window.clearTimeout(timer);
-    }, [activeTrace.length, currentStepIndex, isTraversalPlaying]);
+    }, [activeTrace.length, currentStepIndex, isTraversalPlaying, speedMs]);
 
     useEffect(() => {
         if (traversalResult === null || currentStepIndex !== activeTrace.length - 1) return;
@@ -251,72 +256,29 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         showTrace(trace);
     };
 
-    const handleTraversal = () => {
-        const trace = new TraceBuilder();
-        const values: number[] = [];
-        const traversalNames: Record<TraversalOrder, string> = {
-            inorder: 'inorder',
-            preorder: 'preorder',
-            postorder: 'postorder',
-            levelorder: 'level-order',
-        };
-        trace.addEvent({ type: 'start', message: `Starting ${traversalNames[traversalOrder]} traversal.` });
-
-        const visit = (nodeId: NodeId) => {
-            const node = nodes.get(nodeId);
-            if (!node) return;
-            values.push(node.value);
-            trace.addEvent({ type: 'visit', nodeId, value: node.value, message: `Visiting ${node.value}.` });
-        };
-
-        const traverse = (nodeId: NodeId | null) => {
-            if (!nodeId) return;
-            const node = nodes.get(nodeId);
-            if (!node) return;
-
-            trace.addEvent({
-                type: 'compare',
-                nodeId,
-                value: node.value,
-                message: traversalOrder === 'inorder'
-                    ? `Inspect ${node.value}; visit it after its left subtree.`
-                    : traversalOrder === 'preorder'
-                        ? `Inspect ${node.value}; visit it before its subtrees.`
-                        : `Inspect ${node.value}; visit it after both subtrees.`,
-            });
-            if (traversalOrder === 'preorder') visit(nodeId);
-            traverse(node.leftId);
-            if (traversalOrder === 'inorder') visit(nodeId);
-            traverse(node.rightId);
-            if (traversalOrder === 'postorder') visit(nodeId);
-        };
-
-        if (traversalOrder === 'levelorder') {
-            const queue = rootId ? [rootId] : [];
-            for (let index = 0; index < queue.length; index += 1) {
-                const nodeId = queue[index];
-                const node = nodes.get(nodeId);
-                if (!node) continue;
-                trace.addEvent({
-                    type: 'compare',
-                    nodeId,
-                    value: node.value,
-                    message: `Remove ${node.value} from the queue and visit it; enqueue its children.`,
-                });
-                visit(nodeId);
-                if (node.leftId) queue.push(node.leftId);
-                if (node.rightId) queue.push(node.rightId);
-            }
-        } else {
-            traverse(rootId);
+    const handleSearch = () => {
+        const target = Number(searchValue);
+        if (!searchValue.trim() || !Number.isSafeInteger(target)) {
+            setSearchError('Enter a whole number to search for.');
+            return;
         }
+        const result = searchTreeValue(nodes, rootId, target);
+        setSearchError('');
+        setActiveTrace(result.events);
+        setCurrentStepIndex(0);
+        setTraversalResult(null);
+        setSearchResult(result);
+        setIsTraversalPlaying(true);
+        setResultNotice(null);
+        setSelectedNodeId(null);
+    };
 
-        trace.addEvent({
-            type: 'end',
-            message: `${traversalNames[traversalOrder]} traversal complete: [${values.join(', ')}].`,
-        });
-        showTrace(trace);
-        setTraversalResult(values);
+    const handleTraversal = () => {
+        const result = traverseTree(nodes, rootId, traversalOrder);
+        setActiveTrace(result.events);
+        setCurrentStepIndex(0);
+        setTraversalResult(result.values);
+        setSearchResult(null);
         setIsTraversalPlaying(true);
         setResultNotice(null);
         setSelectedNodeId(null);
@@ -391,7 +353,8 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     <span className="border-l border-border-main pl-3 font-mono text-xs uppercase text-text-muted">{treeType}</span>
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-3 sm:gap-5">
-                    <Link to="/learn" className="text-sm text-text-secondary transition-colors hover:text-text-primary">Learning guide</Link>
+                    <Link to="/learn" className="tf-nav-link hidden sm:inline-block">Learn</Link>
+                    <Link to="/workspace/graphs" className="tf-nav-link hidden md:inline-block">Graph workspace</Link>
                     <RepositoryLink />
                 </nav>
             </header>
@@ -427,7 +390,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                 placeholder="e.g. 42"
                                 aria-describedby={inputError ? 'node-value-error' : undefined}
                                 aria-invalid={Boolean(inputError)}
-                                className="h-11 w-full border border-border-main bg-main-bg px-3 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-lime focus:outline-none"
+                                className="tf-input"
                             />
                             {inputError && (
                                 <p id="node-value-error" role="alert" className="mt-2 text-sm text-error">{inputError}</p>
@@ -442,6 +405,43 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                         </button>
                     </section>
 
+                    <section aria-labelledby="workspace-search-title" className="border-t border-border-main pt-5 lg:mt-7">
+                        <p className="tf-eyebrow">SEARCH</p>
+                        <h2 id="workspace-search-title" className="mt-2 text-base font-medium">Search for a value</h2>
+                        <p className="mt-2 text-sm leading-5 text-text-secondary">
+                            Follow the comparison path from the root: smaller goes left, larger goes right.
+                        </p>
+                        <form
+                            className="mt-4"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                handleSearch();
+                            }}
+                        >
+                            <label htmlFor="search-value" className="mb-2 block text-sm text-text-secondary">Value to find</label>
+                            <input
+                                id="search-value"
+                                type="number"
+                                step="1"
+                                value={searchValue}
+                                onChange={(event) => {
+                                    setSearchValue(event.target.value);
+                                    if (searchError) setSearchError('');
+                                }}
+                                placeholder="e.g. 40"
+                                aria-describedby={searchError ? 'search-value-error' : undefined}
+                                aria-invalid={Boolean(searchError)}
+                                className="tf-input"
+                            />
+                            {searchError && (
+                                <p id="search-value-error" role="alert" className="mt-2 text-sm text-error">{searchError}</p>
+                            )}
+                            <button type="submit" disabled={!rootId} className="tf-button tf-button-primary mt-3 w-full disabled:opacity-50">
+                                Run search
+                            </button>
+                        </form>
+                    </section>
+
                     <section aria-labelledby="workspace-traversal-title" className="border-t border-border-main pt-5 lg:mt-7">
                         <p className="tf-eyebrow">TRAVERSAL</p>
                         <h2 id="workspace-traversal-title" className="mt-2 text-base font-medium">Traversal order</h2>
@@ -450,7 +450,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                             id="traversal-order"
                             value={traversalOrder}
                             onChange={(event) => setTraversalOrder(event.target.value as TraversalOrder)}
-                            className="mt-3 h-11 w-full border border-border-main bg-main-bg px-3 text-sm text-text-primary focus:border-accent-lime focus:outline-none"
+                            className="tf-select mt-3"
                         >
                             <option value="inorder">Inorder · left, node, right</option>
                             <option value="preorder">Preorder · node, left, right</option>
@@ -502,7 +502,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     </div>
 
                     <div className="p-3 sm:p-5">
-                        <div className="relative aspect-square min-h-75 max-h-160 w-full border border-border-main bg-[#0b0d0c] sm:aspect-[1.45] sm:min-h-65">
+                        <div className="tf-panel tf-canvas-bg relative aspect-square min-h-75 max-h-160 w-full overflow-hidden sm:aspect-[1.45] sm:min-h-65">
                             <TreeCanvas
                                 nodes={nodes}
                                 rootId={rootId}
@@ -538,16 +538,16 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                     >
                                         <ArrowLeft aria-hidden="true" size={14} /> Previous
                                     </button>
-                                    {traversalResult !== null && currentStepIndex < activeTrace.length - 1 && (
+                                    {currentStepIndex < activeTrace.length - 1 && (
                                         <button
                                             type="button"
                                             onClick={() => setIsTraversalPlaying((playing) => !playing)}
-                                            aria-label={isTraversalPlaying ? 'Pause traversal' : 'Resume traversal'}
+                                            aria-label={isTraversalPlaying ? 'Pause playback' : 'Play playback'}
                                             className="tf-button tf-button-secondary min-h-9 px-3"
                                         >
                                             {isTraversalPlaying
                                                 ? <><Pause aria-hidden="true" size={14} /> Pause</>
-                                                : <><Play aria-hidden="true" size={14} /> Continue</>}
+                                                : <><Play aria-hidden="true" size={14} /> Play</>}
                                         </button>
                                     )}
                                     <button
@@ -559,6 +559,19 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                     >
                                         Next <ArrowRight aria-hidden="true" size={14} />
                                     </button>
+                                    <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
+                                        {[1200, 650, 300].map((ms) => (
+                                            <button
+                                                key={ms}
+                                                type="button"
+                                                onClick={() => setSpeedMs(ms)}
+                                                aria-pressed={speedMs === ms}
+                                                className={`tf-button tf-button-secondary min-h-9 px-2 text-xs ${speedMs === ms ? 'border-accent-lime text-accent-lime' : 'text-text-muted'}`}
+                                            >
+                                                {ms === 1200 ? '0.5×' : ms === 650 ? '1×' : '2×'}
+                                            </button>
+                                        ))}
+                                    </div>
                                     <span className="ml-auto font-mono text-xs text-text-muted">
                                         {currentEvent?.type ?? 'ready'}
                                     </span>
@@ -581,6 +594,31 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                         </li>
                                     ))}
                                 </ol>
+                                {searchResult !== null && currentStepIndex >= activeTrace.length - 1 && (
+                                    <div className="mt-4 border-t border-border-main pt-4" role="status">
+                                        <p className="tf-eyebrow">SEARCH RESULT</p>
+                                        <p className={`mt-2 text-base font-semibold ${searchResult.found ? 'text-accent-lime' : 'text-error'}`}>
+                                            {searchResult.found
+                                                ? `Found ${searchResult.target}`
+                                                : `${searchResult.target} is not in this tree`}
+                                        </p>
+                                        <p className="mt-2 text-sm text-text-secondary">
+                                            {searchResult.comparisons} comparison{searchResult.comparisons === 1 ? '' : 's'} along the path:
+                                        </p>
+                                        <ol aria-label="Search path" className="mt-3 flex flex-wrap items-center gap-2">
+                                            {searchResult.path.map((value, index) => (
+                                                <li key={`${value}-${index}`} className="flex items-center gap-2">
+                                                    <span className={`tf-chip ${searchResult.found && index === searchResult.path.length - 1 ? 'tf-chip-active' : ''}`}>
+                                                        {value}
+                                                    </span>
+                                                    {index < searchResult.path.length - 1 && (
+                                                        <ArrowRight aria-hidden="true" size={13} className="text-text-muted" />
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ol>
+                                    </div>
+                                )}
                                 {traversalResult !== null && currentStepIndex >= activeTrace.length - 1 && (
                                     <div ref={attachTraversalResult} tabIndex={-1} className="mt-4 scroll-mt-4 border-t border-border-main pt-4">
                                         <p className="tf-eyebrow">TRAVERSAL RESULT</p>
@@ -621,7 +659,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                             }}
                                             aria-describedby={nodeError ? 'edit-node-error' : undefined}
                                             aria-invalid={Boolean(nodeError)}
-                                            className="h-11 w-full border border-border-main bg-main-bg px-3 text-sm text-text-primary focus:border-accent-lime focus:outline-none"
+                                            className="tf-input"
                                         />
                                         {nodeError && (
                                             <p id="edit-node-error" role="alert" className="mt-2 text-sm text-error">{nodeError}</p>
