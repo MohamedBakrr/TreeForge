@@ -111,7 +111,7 @@ describe('CustomTreeWorkspacePage', () => {
         expect(reopen.getAttribute('aria-expanded')).toBe('false');
         // Panel content leaves the accessibility tree; playback stays below the canvas.
         expect(screen.queryByRole('button', { name: 'Run selected traversal' })).toBeNull();
-        expect(screen.getByText(/playback and the result/)).toBeTruthy();
+        expect(screen.getByText(/Run a search or traversal/)).toBeTruthy();
 
         fireEvent.click(reopen);
         expect(screen.getByRole('button', { name: 'Run selected traversal' })).toBeTruthy();

@@ -55,7 +55,7 @@ describe('PlaybackControls', () => {
             />,
         );
 
-        expect(screen.getByRole('status').textContent).toBe('Run an algorithm to load its trace.');
+        expect(screen.getByRole('status').textContent).toBe('Press Run to start.');
         expect(screen.getByText(/· 0 \/ 4/)).toBeTruthy();
     });
 
@@ -124,7 +124,7 @@ describe('PlaybackControls', () => {
         ]) {
             expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
         }
-        expect(screen.getByRole('status').textContent).toBe('Run an algorithm to load its trace.');
+        expect(screen.getByRole('status').textContent).toBe('Press Run to start.');
         expect(screen.getByText(/· No run/)).toBeTruthy();
     });
 
@@ -137,16 +137,14 @@ describe('PlaybackControls', () => {
         expect(screen.queryByRole('button', { name: 'Play traversal' })).toBeNull();
     });
 
-    it('marks the active speed preset with aria-pressed and reports changes', () => {
+    it('shows the active speed in a dropdown and reports changes', () => {
         const playback = makePlayback();
         render(<PlaybackControls playback={playback} />);
 
-        const group = screen.getByRole('group', { name: 'Playback speed' });
-        const normal = group.querySelector('button[aria-pressed="true"]');
-        expect(normal?.textContent).toBe('Normal');
+        const speed = screen.getByLabelText('Playback speed') as HTMLSelectElement;
+        expect(speed.value).toBe(String(PLAYBACK_SPEED_PRESETS[1].ms));
 
-        const slow = screen.getByRole('button', { name: 'Slow' });
-        fireEvent.click(slow);
+        fireEvent.change(speed, { target: { value: String(PLAYBACK_SPEED_PRESETS[0].ms) } });
         expect(playback.setSpeed).toHaveBeenCalledWith(PLAYBACK_SPEED_PRESETS[0].ms);
     });
 });

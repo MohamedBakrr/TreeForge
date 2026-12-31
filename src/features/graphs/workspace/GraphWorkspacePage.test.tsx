@@ -23,6 +23,20 @@ function click(name: string) {
     fireEvent.click(screen.getByRole('button', { name }));
 }
 
+function pickAlgorithm(label: string) {
+    const select = screen.getByLabelText('Algorithm') as HTMLSelectElement;
+    const option = Array.from(select.options).find((entry) => entry.textContent === label);
+    if (!option) throw new Error(`No algorithm option ${label}`);
+    fireEvent.change(select, { target: { value: option.value } });
+}
+
+function pickExample(label: string) {
+    const select = (screen.queryByLabelText('Example graph') ?? screen.getByLabelText('Example tree')) as HTMLSelectElement;
+    const option = Array.from(select.options).find((entry) => entry.textContent === label);
+    if (!option) throw new Error(`No example option ${label}`);
+    fireEvent.change(select, { target: { value: option.value } });
+}
+
 function stepOnce() {
     fireEvent.click(screen.getByRole('button', { name: 'Next trace step' }));
 }
@@ -43,26 +57,26 @@ describe('GraphWorkspacePage', () => {
     it('starts with DFS on the diamond and exposes all seven algorithms', () => {
         const { container } = renderWorkspace();
 
-        expect(screen.getByRole('heading', { level: 1, name: 'Watch the frontier move.' })).toBeTruthy();
-        for (const name of ['DFS', 'BFS', 'UCS', 'Dijkstra', 'A*', 'Minimax', 'Alpha-beta']) {
-            expect(screen.getByRole('button', { name }), name).toBeTruthy();
-        }
-        expect(screen.getByRole('button', { name: 'DFS' }).getAttribute('aria-pressed')).toBe('true');
-        expect(screen.getByRole('button', { name: 'Diamond and tail' }).getAttribute('aria-pressed')).toBe('true');
-        expect(screen.queryByRole('button', { name: 'Three-way MIN reply' })).toBeNull();
+        expect(screen.getByRole('heading', { level: 1, name: 'Graph workspace' })).toBeTruthy();
+        const algorithmSelect = screen.getByLabelText('Algorithm') as HTMLSelectElement;
+        expect(Array.from(algorithmSelect.options).map((option) => option.textContent))
+            .toEqual(['DFS', 'BFS', 'UCS', 'Dijkstra', 'A*', 'Minimax', 'Alpha-beta']);
+        expect(algorithmSelect.value).toBe('dfs');
+        expect((screen.getByLabelText('Example graph') as HTMLSelectElement).selectedOptions[0]?.textContent)
+            .toBe('Diamond and tail');
 
         expect((screen.getByLabelText('Start') as HTMLSelectElement).value).toBe('A');
         expect((screen.getByLabelText('Goal') as HTMLSelectElement).value).toBe('E');
         expect(nodeStatus(container, 'A')).toBe('idle');
 
-        expect(screen.getByText('No run yet — the summary appears once you press Run algorithm.')).toBeTruthy();
-        expect(screen.getByText(/The search tree grows from discovery events/)).toBeTruthy();
-        expect(screen.getByText(/No run yet — press Run algorithm to record a trace/)).toBeTruthy();
+        expect(screen.getAllByText('No run yet.').length).toBeGreaterThan(0);
+        expect(screen.getByText(/one node per discovery/)).toBeTruthy();
+        expect(screen.getByText('Event trace')).toBeTruthy();
     });
 
     it('auto-plays a BFS run and paints the start vertex through its lifecycle', () => {
         const { container } = renderWorkspace();
-        click('BFS');
+        pickAlgorithm('BFS');
         click('Run algorithm');
 
         // autoPlay: loading the run starts rolling without pressing Play.
@@ -91,56 +105,57 @@ describe('GraphWorkspacePage', () => {
 
     it('reports validation when a goal is required but not selected', () => {
         renderWorkspace();
-        click('UCS');
+        pickAlgorithm('UCS');
 
         fireEvent.change(screen.getByLabelText('Goal'), { target: { value: '' } });
-        expect(screen.getByText('Required by UCS.')).toBeTruthy();
+        expect(screen.getByText('Goal required by UCS.')).toBeTruthy();
 
         click('Run algorithm');
         expect(screen.getByRole('alert').textContent).toContain('Select a goal node to run UCS.');
-        expect(screen.getByText(/No run yet — press Run algorithm to record a trace/)).toBeTruthy();
+        expect(screen.getByText('Event trace')).toBeTruthy();
     });
 
     it('switches family with the algorithm and hides search-only inputs', () => {
         renderWorkspace();
-        click('Minimax');
+        pickAlgorithm('Minimax');
 
         expect(screen.queryByLabelText('Start')).toBeNull();
         expect(screen.queryByLabelText('Goal')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Three-way MIN reply' }).getAttribute('aria-pressed')).toBe('true');
-        expect(screen.queryByRole('button', { name: 'Diamond and tail' })).toBeNull();
-        expect(screen.getByText('Example tree')).toBeTruthy();
+        expect((screen.getByLabelText('Example tree') as HTMLSelectElement).selectedOptions[0]?.textContent)
+            .toBe('Three-way MIN reply');
 
         // Back to search restores the search example defaults.
-        click('BFS');
-        expect(screen.getByRole('button', { name: 'Diamond and tail' }).getAttribute('aria-pressed')).toBe('true');
+        pickAlgorithm('BFS');
+        expect((screen.getByLabelText('Example graph') as HTMLSelectElement).selectedOptions[0]?.textContent)
+            .toBe('Diamond and tail');
         expect((screen.getByLabelText('Start') as HTMLSelectElement).value).toBe('A');
         expect((screen.getByLabelText('Goal') as HTMLSelectElement).value).toBe('E');
     });
 
     it('moves A* onto an example that carries heuristics', () => {
         renderWorkspace();
-        click('A*');
+        pickAlgorithm('A*');
 
-        expect(screen.getByRole('button', { name: 'Fewest hops ≠ cheapest route' }).getAttribute('aria-pressed')).toBe('true');
+        expect((screen.getByLabelText('Example graph') as HTMLSelectElement).selectedOptions[0]?.textContent)
+            .toBe('Fewest hops ≠ cheapest route');
         expect((screen.getByLabelText('Goal') as HTMLSelectElement).value).toBe('D');
 
         fireEvent.change(screen.getByLabelText('Goal'), { target: { value: '' } });
-        expect(screen.getByText('Required by A*.')).toBeTruthy();
+        expect(screen.getByText('Goal required by A*.')).toBeTruthy();
     });
 
     // Stepping via getByRole re-queries the trace each click; jsdom's ARIA
     // scan over the full page makes this loop ~6s, above the 5s default.
     it('seals the alpha-beta result until the run completes, then shows fixture numbers', () => {
         const { container } = renderWorkspace();
-        click('Alpha-beta');
+        pickAlgorithm('Alpha-beta');
         // The family switch lands on the default game example; this test needs
         // the pruning fixture's exact numbers (root 5, 5/8 leaves, 2 pruned).
-        click('Early strength prunes whole subtrees');
+        pickExample('Early strength prunes whole subtrees');
         click('Run algorithm');
 
         // Spoiler gate before any step lands.
-        expect(screen.getByText('Playback will report the result when the run completes.')).toBeTruthy();
+        expect(screen.getByText('Result at the final step.')).toBeTruthy();
 
         let next = screen.getByRole('button', { name: 'Next trace step' }) as HTMLButtonElement;
         let guard = 0;
@@ -192,8 +207,7 @@ describe('GraphWorkspacePage', () => {
 
     it('converts with Kruskal MST and reports the cost', () => {
         renderWorkspace();
-        click('MST · Kruskal');
-        expect(screen.getByRole('button', { name: 'MST · Kruskal' }).getAttribute('aria-pressed')).toBe('true');
+        fireEvent.change(screen.getByLabelText('Conversion method'), { target: { value: 'mst' } });
         click('Convert to tree');
 
         expect(screen.getByRole('heading', { name: /Minimum spanning tree \(Kruskal\)/ })).toBeTruthy();
@@ -203,14 +217,14 @@ describe('GraphWorkspacePage', () => {
 
     it('converts the custom graph too', () => {
         const { container } = renderWorkspace();
-        click('Build your own');
-        click('DFS tree');
+        fireEvent.change(screen.getByLabelText('Graph source'), { target: { value: 'custom' } });
+        fireEvent.change(screen.getByLabelText('Conversion method'), { target: { value: 'dfs' } });
         click('Convert to tree');
 
         expect(screen.getByRole('heading', { name: /DFS spanning tree/ })).toBeTruthy();
         expect(container.querySelector('svg[aria-label^="Converted DFS tree"]')).toBeTruthy();
         click('Back to graph');
-        expect(screen.getByText(/nodes · .* edges · saved on this device/)).toBeTruthy();
+        expect(screen.getByText(/nodes · .* edges · saved/)).toBeTruthy();
     });
 
     it('hides settings into the side panel while playback stays below the canvas', () => {
@@ -222,8 +236,8 @@ describe('GraphWorkspacePage', () => {
         expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded')).toBe('false');
         // Run setup leaves the accessibility tree; playback/result remain.
         expect(screen.queryByRole('button', { name: 'Run algorithm' })).toBeNull();
-        expect(screen.getByText('PLAYBACK')).toBeTruthy();
-        expect(screen.getByText('RESULT')).toBeTruthy();
+        expect(screen.getByText('Event trace')).toBeTruthy();
+        expect(screen.getByLabelText('Playback speed')).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
         expect(screen.getByRole('button', { name: 'Run algorithm' })).toBeTruthy();

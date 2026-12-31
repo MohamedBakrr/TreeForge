@@ -2,18 +2,29 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
     ArrowLeft,
     ArrowRight,
+    BookOpen,
+    Check,
+    ChevronLeft,
+    ChevronRight,
     Crown,
     Eraser,
+    Gauge,
+    Info,
+    ListTree,
+    Network,
     Pause,
     Play,
     Plus,
     RotateCcw,
+    Search,
+    Shapes,
     Trash2,
+    TreeDeciduous,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
 import { RepositoryLink } from '../../../app/RepositoryLink';
-import { SettingsPanel, SettingsPanelToggle } from '../../../app/SettingsPanel';
+import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
 import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
 import {
     CUSTOM_TRAVERSAL_LABELS,
@@ -246,16 +257,16 @@ export function CustomTreeWorkspacePage() {
                     <span className="border-l border-border-main pl-3 font-mono text-xs uppercase text-text-muted">general</span>
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-3 sm:gap-5">
-                    <Link to="/workspace/bst" className="tf-nav-link hidden md:inline-block">BST</Link>
-                    <Link to="/workspace/avl" className="tf-nav-link hidden md:inline-block">AVL</Link>
-                    <Link to="/workspace/graphs" className="tf-nav-link hidden md:inline-block">Graph workspace</Link>
+                    <Link to="/learn" aria-label="Learn" title="Learn" className="tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
+                    <Link to="/workspace/bst" aria-label="Tree workspace" title="Tree workspace" className="tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
+                    <Link to="/workspace/graphs" aria-label="Graph workspace" title="Graph workspace" className="tf-icon-btn hidden md:inline-flex"><Network aria-hidden="true" size={17} /></Link>
                     <RepositoryLink />
                 </nav>
             </header>
 
             <main
                 className={`tf-workspace-grid ${settingsOpen
-                    ? 'lg:grid-cols-[320px_minmax(0,1fr)]'
+                    ? 'lg:grid-cols-[300px_minmax(0,1fr)]'
                     : 'lg:grid-cols-[minmax(0,1fr)]'}`}
             >
                 <SettingsPanel
@@ -263,20 +274,14 @@ export function CustomTreeWorkspacePage() {
                     open={settingsOpen}
                     onClose={() => setSettingsOpen(false)}
                     label="Custom tree settings"
-                    className="tf-settings border-r border-white/10 p-4 lg:p-5"
+                    className="tf-settings border-r border-white/10 p-3"
                 >
-                    <section aria-labelledby="custom-build-title">
-                        <p className="tf-eyebrow">YOUR TREE</p>
-                        <h2 id="custom-build-title" className="mt-2 text-lg font-medium">Any shape you like</h2>
-                        <p className="mt-2 text-sm leading-5 text-text-secondary">
-                            No ordering rule and no two-child limit: values can be text or numbers,
-                            and a node can have as many children as you add. Duplicates are allowed.
-                        </p>
-
-                        <form className="mt-5" onSubmit={handleAdd}>
-                            <label htmlFor="custom-new-value" className="mb-2 block text-sm text-text-secondary">
-                                New node value
-                            </label>
+                    <p className="flex shrink-0 items-center gap-2 px-1 font-mono text-[11px] text-text-muted" title="Saved on this device">
+                        {stats.nodeCount} nodes · {stats.levels} levels · {stats.leafCount} leaves
+                    </p>
+                    <SettingsSection icon={Shapes} title="Build" name="custom-settings" defaultOpen>
+                        <form onSubmit={handleAdd}>
+                            <label htmlFor="custom-new-value" className="sr-only">New node value</label>
                             <input
                                 id="custom-new-value"
                                 type="text"
@@ -294,60 +299,53 @@ export function CustomTreeWorkspacePage() {
                             {addError && (
                                 <p id="custom-new-value-error" role="alert" className="mt-2 text-sm text-error">{addError}</p>
                             )}
-                            <button type="submit" className="tf-button tf-button-primary mt-3 w-full">
+                            <button type="submit" className="tf-button tf-button-primary mt-2 min-h-10 w-full">
                                 <Plus aria-hidden="true" size={15} />
                                 {parentForNewNode ? `Add child to ${parentForNewNode.value}` : 'Add root'}
                             </button>
-                            <p className="mt-2 text-xs leading-5 text-text-muted">
-                                {parentForNewNode
-                                    ? `The new node becomes the last child of ${parentForNewNode.value}. Click another node on the canvas to change the parent.`
-                                    : 'The first node you add becomes the root.'}
-                            </p>
                         </form>
 
-                        <div className="mt-4 grid grid-cols-2 gap-2">
+                        <div className="mt-2 flex items-center gap-1">
                             <button
                                 type="button"
-                                className="tf-button tf-button-secondary min-h-10 px-3 text-xs"
+                                title="Starter tree" aria-label="Starter tree"
+                                className="tf-icon-btn"
                                 onClick={() => {
                                     const starter = starterCustomTree();
                                     applyTree(starter, starter.rootId);
                                     setNotice('Starter tree restored.');
                                 }}
                             >
-                                <RotateCcw aria-hidden="true" size={13} /> Starter tree
+                                <RotateCcw aria-hidden="true" size={16} />
                             </button>
                             <button
                                 type="button"
-                                className="tf-button tf-button-secondary min-h-10 px-3 text-xs"
+                                title="Clear tree" aria-label="Clear tree"
+                                className="tf-icon-btn"
                                 onClick={() => {
                                     applyTree(clearCustomTree(), null);
                                     setNotice('Tree cleared. Add a root to start again.');
                                 }}
                             >
-                                <Eraser aria-hidden="true" size={13} /> Clear tree
+                                <Eraser aria-hidden="true" size={16} />
                             </button>
                         </div>
                         {notice && (
-                            <p role="status" className="mt-3 text-xs leading-5 text-accent-cyan">{notice}</p>
+                            <p role="status" className="mt-2 truncate text-xs text-accent-cyan" title={notice}>{notice}</p>
                         )}
-                    </section>
+                    </SettingsSection>
 
-                    <section aria-labelledby="custom-selected-title" className="mt-7 border-t border-border-main pt-5">
-                        <p className="tf-eyebrow">SELECTED NODE</p>
-                        <h2 id="custom-selected-title" className="mt-2 text-base font-medium">Node details</h2>
+                    <SettingsSection icon={Info} title="Node" name="custom-settings">
                         {selectedNode ? (
                             <>
-                                <p className="mt-4 wrap-break-word font-mono text-3xl tracking-tight">{selectedNode.value}</p>
+                                <p className="wrap-break-word font-mono text-3xl tracking-tight">{selectedNode.value}</p>
                                 <p className="mt-1 text-sm text-text-secondary">
                                     {selectedNode.id === tree.rootId ? 'Root node' : 'Selected node'}
                                     {' · '}depth {selectedDepth} · {selectedNode.childrenIds.length} children
                                     {' · '}subtree of {selectedSubtreeSize}
                                 </p>
-                                <form className="mt-5" onSubmit={handleRename}>
-                                    <label htmlFor="custom-edit-value" className="mb-2 block text-sm text-text-secondary">
-                                        Rename selected node
-                                    </label>
+                                <form className="mt-3" onSubmit={handleRename}>
+                                    <label htmlFor="custom-edit-value" className="sr-only">Rename selected node</label>
                                     <input
                                         id="custom-edit-value"
                                         type="text"
@@ -364,52 +362,27 @@ export function CustomTreeWorkspacePage() {
                                     {nodeError && (
                                         <p id="custom-edit-error" role="alert" className="mt-2 text-sm text-error">{nodeError}</p>
                                     )}
-                                    <button type="submit" className="tf-button tf-button-secondary mt-3 w-full">
-                                        Rename node
-                                    </button>
+                                    <div className="mt-2 flex items-center gap-1">
+                                        <button type="submit" aria-label="Rename node" title="Rename node" className="tf-button tf-button-secondary min-h-10 flex-1">
+                                            <Check aria-hidden="true" size={15} /> Rename
+                                        </button>
+                                        <button type="button" onClick={handleMakeRoot} disabled={selectedNode.id === tree.rootId} aria-label="Make this the root" title="Make this the root" className="tf-icon-btn disabled:opacity-40">
+                                            <Crown aria-hidden="true" size={16} />
+                                        </button>
+                                        <button type="button" onClick={handleDelete} aria-label="Delete node and subtree" title="Delete node and subtree" className="tf-icon-btn hover:!text-error">
+                                            <Trash2 aria-hidden="true" size={16} />
+                                        </button>
+                                    </div>
                                 </form>
-                                <button
-                                    type="button"
-                                    onClick={handleMakeRoot}
-                                    disabled={selectedNode.id === tree.rootId}
-                                    className="tf-button tf-button-secondary mt-2 w-full disabled:opacity-50"
-                                >
-                                    <Crown aria-hidden="true" size={14} /> Make this the root
-                                </button>
-                                <p className="mt-2 text-xs leading-5 text-text-muted">
-                                    Rerooting reverses the parent links on the path to the old root;
-                                    every other branch keeps its shape.
-                                </p>
-                                <button
-                                    type="button"
-                                    onClick={handleDelete}
-                                    className="tf-button mt-3 w-full border border-border-main bg-transparent text-text-secondary transition-colors hover:border-error hover:text-error"
-                                >
-                                    <Trash2 aria-hidden="true" size={14} /> Delete node and subtree
-                                </button>
-                                <p className="mt-2 text-xs leading-5 text-text-muted">
-                                    Deleting removes this node together with all of its descendants.
-                                    Deleting the root empties the tree.
-                                </p>
                             </>
                         ) : (
-                            <p className="mt-3 text-sm leading-6 text-text-secondary">
-                                Select a node on the canvas to rename it, reroot the tree at it, or delete its subtree.
-                            </p>
+                            <p className="text-[13px] text-text-muted">Select a node on the canvas.</p>
                         )}
-                    </section>
+                    </SettingsSection>
 
-                    <section aria-labelledby="custom-search-title" className="mt-7 border-t border-border-main pt-5">
-                        <p className="tf-eyebrow">SEARCH</p>
-                        <h2 id="custom-search-title" className="mt-2 text-base font-medium">Search for a value</h2>
-                        <p className="mt-2 text-sm leading-5 text-text-secondary">
-                            A free tree has no ordering rule to follow, so search scans in level
-                            order (breadth-first) and stops at the first match. Letter case is ignored.
-                        </p>
-                        <form className="mt-4" onSubmit={handleSearch}>
-                            <label htmlFor="custom-search-value" className="mb-2 block text-sm text-text-secondary">
-                                Value to find
-                            </label>
+                    <SettingsSection icon={Search} title="Search" name="custom-settings">
+                        <form onSubmit={handleSearch}>
+                            <label htmlFor="custom-search-value" className="sr-only">Value to find</label>
                             <input
                                 id="custom-search-value"
                                 type="text"
@@ -426,63 +399,35 @@ export function CustomTreeWorkspacePage() {
                             {searchError && (
                                 <p id="custom-search-error" role="alert" className="mt-2 text-sm text-error">{searchError}</p>
                             )}
-                            <button type="submit" disabled={!tree.rootId} className="tf-button tf-button-primary mt-3 w-full disabled:opacity-50">
-                                Run search
+                            <button type="submit" disabled={!tree.rootId} aria-label="Run search" title="Level-order search" className="tf-button tf-button-primary mt-2 min-h-10 w-full disabled:opacity-50">
+                                <Search aria-hidden="true" size={15} /> Search
                             </button>
                         </form>
-                    </section>
+                    </SettingsSection>
 
-                    <section aria-labelledby="custom-traversal-title" className="mt-7 border-t border-border-main pt-5">
-                        <p className="tf-eyebrow">TRAVERSAL</p>
-                        <h2 id="custom-traversal-title" className="mt-2 text-base font-medium">Traversal order</h2>
+                    <SettingsSection icon={ListTree} title="Traversal" name="custom-settings">
                         <label htmlFor="custom-traversal-order" className="sr-only">Choose traversal order</label>
                         <select
                             id="custom-traversal-order"
                             value={traversalOrder}
                             onChange={(event) => setTraversalOrder(event.target.value as CustomTraversalOrder)}
-                            className="tf-select mt-3"
+                            className="tf-select"
                         >
                             {(Object.keys(CUSTOM_TRAVERSAL_LABELS) as CustomTraversalOrder[]).map((order) => (
                                 <option key={order} value={order}>{CUSTOM_TRAVERSAL_LABELS[order]}</option>
                             ))}
                         </select>
-                        <p className="mt-2 text-xs leading-5 text-text-muted">
-                            Generalized inorder visits the first child&apos;s subtree, then the node,
-                            then the remaining children left to right — on a binary tree that is
-                            exactly left, node, right.
-                        </p>
                         <button
                             type="button"
                             onClick={handleTraversal}
                             disabled={!tree.rootId}
-                            className="tf-button tf-button-secondary mt-3 w-full disabled:cursor-not-allowed disabled:opacity-50"
+                            aria-label="Run selected traversal"
+                            className="tf-button tf-button-secondary mt-2 min-h-10 w-full disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                            Run selected traversal
+                            <Play aria-hidden="true" size={15} /> Run
                         </button>
-                    </section>
+                    </SettingsSection>
 
-                    <section className="mt-7 border-t border-border-main pt-5">
-                        <p className="tf-eyebrow">STRUCTURE</p>
-                        <dl className="mt-3 divide-y divide-border-main text-sm">
-                            <div className="flex justify-between gap-3 py-2">
-                                <dt className="text-text-secondary">Nodes</dt>
-                                <dd className="font-mono">{stats.nodeCount}</dd>
-                            </div>
-                            <div className="flex justify-between gap-3 py-2">
-                                <dt className="text-text-secondary">Levels</dt>
-                                <dd className="font-mono">{stats.levels}</dd>
-                            </div>
-                            <div className="flex justify-between gap-3 py-2">
-                                <dt className="text-text-secondary">Leaves</dt>
-                                <dd className="font-mono">{stats.leafCount}</dd>
-                            </div>
-                            <div className="flex justify-between gap-3 py-2">
-                                <dt className="text-text-secondary">Widest branching</dt>
-                                <dd className="font-mono">{stats.maxBranching} children</dd>
-                            </div>
-                        </dl>
-                        <p className="mt-3 text-xs text-text-muted">Saved on this device automatically.</p>
-                    </section>
                 </SettingsPanel>
 
                 <section aria-label="Custom tree visualization" className="tf-stage">
@@ -493,12 +438,7 @@ export function CustomTreeWorkspacePage() {
                                 onToggle={() => setSettingsOpen((open) => !open)}
                                 panelId={PANEL_ID}
                             />
-                            <div>
-                                <h2 className="text-sm font-medium">Your general tree</h2>
-                                <p className="mt-0.5 text-xs text-text-muted">
-                                    Select a node to add children or edit it · {stats.nodeCount} nodes · {stats.levels} levels
-                                </p>
-                            </div>
+                            <h2 className="text-sm font-medium">My tree</h2>
                         </div>
                         <span className="hidden border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
                             {run
@@ -524,7 +464,7 @@ export function CustomTreeWorkspacePage() {
                                     onClick={() => setSettingsOpen(true)}
                                     className="tf-float tf-tool-btn absolute left-3 top-20 z-20 text-xs"
                                 >
-                                    Node {selectedNode.value} · edit / add child
+                                    Node {selectedNode.value}
                                 </button>
                             )}
                         </div>
@@ -536,64 +476,35 @@ export function CustomTreeWorkspacePage() {
                                 {run?.kind === 'search' ? 'Search playback' : 'Traversal playback'}
                             </h2>
                             <span className="font-mono text-xs text-text-muted">
-                                {run ? `${stepIndex + 1} / ${steps.length}` : 'No active run'}
+                                {run ? `${stepIndex + 1} / ${steps.length}` : 'No run'}
                             </span>
                         </div>
-                        {!run && (
-                            <p className="mt-2 text-sm leading-6 text-text-muted">
-                                Run a search or traversal from Settings — playback and the result
-                                stay in this dock over the canvas, even with the panel hidden.
-                            </p>
-                        )}
+                        {!run && <p className="mt-1 text-[13px] text-text-muted">Run a search or traversal.</p>}
                         {run && (
                             <div className="mt-3">
-                                <p role="status" aria-live="polite" className="mb-3 text-sm leading-6 text-text-secondary">
+                                <p role="status" aria-live="polite" className="mb-2 truncate text-[13px] leading-5 text-text-secondary">
                                     {currentStep?.message ?? ''}
                                 </p>
                                 <div className="mb-3 flex flex-wrap items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => moveStep(-1)}
-                                        disabled={stepIndex <= 0}
-                                        aria-label="Previous step"
-                                        className="tf-button tf-button-secondary min-h-9 px-3 disabled:opacity-40"
-                                    >
-                                        <ArrowLeft aria-hidden="true" size={14} /> Previous
+                                    <button type="button" onClick={() => moveStep(-1)} disabled={stepIndex <= 0} aria-label="Previous step" title="Previous step" className="tf-icon-btn">
+                                        <ChevronLeft aria-hidden="true" size={19} />
                                     </button>
                                     {stepIndex < steps.length - 1 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsPlaying((playing) => !playing)}
-                                            aria-label={isPlaying ? 'Pause playback' : 'Play playback'}
-                                            className="tf-button tf-button-secondary min-h-9 px-3"
-                                        >
-                                            {isPlaying
-                                                ? <><Pause aria-hidden="true" size={14} /> Pause</>
-                                                : <><Play aria-hidden="true" size={14} /> Play</>}
+                                        <button type="button" onClick={() => setIsPlaying((playing) => !playing)} aria-label={isPlaying ? 'Pause playback' : 'Play playback'} title={isPlaying ? 'Pause' : 'Play'} className="tf-icon-btn tf-icon-btn-primary">
+                                            {isPlaying ? <Pause aria-hidden="true" size={17} /> : <Play aria-hidden="true" size={17} />}
                                         </button>
                                     )}
-                                    <button
-                                        type="button"
-                                        onClick={() => moveStep(1)}
-                                        disabled={stepIndex >= steps.length - 1}
-                                        aria-label="Next step"
-                                        className="tf-button tf-button-secondary min-h-9 px-3 disabled:opacity-40"
-                                    >
-                                        Next <ArrowRight aria-hidden="true" size={14} />
+                                    <button type="button" onClick={() => moveStep(1)} disabled={stepIndex >= steps.length - 1} aria-label="Next step" title="Next step" className="tf-icon-btn">
+                                        <ChevronRight aria-hidden="true" size={19} />
                                     </button>
-                                    <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
-                                        {[1200, 650, 300].map((ms) => (
-                                            <button
-                                                key={ms}
-                                                type="button"
-                                                onClick={() => setSpeedMs(ms)}
-                                                aria-pressed={speedMs === ms}
-                                                className={`tf-button tf-button-secondary min-h-9 px-2 text-xs ${speedMs === ms ? 'border-accent-lime text-accent-lime' : 'text-text-muted'}`}
-                                            >
-                                                {ms === 1200 ? '0.5×' : ms === 650 ? '1×' : '2×'}
-                                            </button>
-                                        ))}
-                                    </div>
+                                    <label className="flex items-center gap-1 text-text-muted" title="Playback speed">
+                                        <Gauge aria-hidden="true" size={15} />
+                                        <select aria-label="Playback speed" value={speedMs} onChange={(event) => setSpeedMs(Number(event.target.value))} className="tf-select !min-h-9 !w-auto !px-2 !py-1 text-xs">
+                                            <option value={1200}>0.5×</option>
+                                            <option value={650}>1×</option>
+                                            <option value={300}>2×</option>
+                                        </select>
+                                    </label>
                                 </div>
                                 <ol aria-label="Visited so far" className="flex flex-wrap items-center gap-2">
                                     {steps.slice(0, stepIndex + 1).map((step, index) => (
