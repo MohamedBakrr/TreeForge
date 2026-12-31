@@ -222,7 +222,7 @@ export function CustomTreeWorkspacePage() {
     };
 
     return (
-        <div className="flex min-h-screen flex-col bg-main-bg text-text-primary">
+        <div className="tf-app-shell text-text-primary">
             <SeoHead
                 title="Build Your Own Tree Workspace | TreeForge"
                 description="Build a free-form general tree with unlimited children, then run preorder, generalized inorder, postorder, level-order traversals and level-order search step by step."
@@ -233,7 +233,7 @@ export function CustomTreeWorkspacePage() {
                     {persistenceError}
                 </div>
             )}
-            <header className="flex h-16 shrink-0 items-center justify-between border-b border-border-main bg-[#0c0e0d] px-4 sm:px-6">
+            <header className="tf-app-header">
                 <div className="flex min-w-0 items-center gap-3 sm:gap-5">
                     <Link to="/" aria-label="Back to TreeForge home" className="inline-flex h-9 w-9 shrink-0 items-center justify-center border border-border-main text-text-secondary transition-colors hover:text-text-primary">
                         <ArrowLeft aria-hidden="true" size={16} />
@@ -254,7 +254,7 @@ export function CustomTreeWorkspacePage() {
             </header>
 
             <main
-                className={`relative grid flex-1 grid-cols-1 lg:min-h-[calc(100svh-4rem)] ${settingsOpen
+                className={`tf-workspace-grid ${settingsOpen
                     ? 'lg:grid-cols-[320px_minmax(0,1fr)]'
                     : 'lg:grid-cols-[minmax(0,1fr)]'}`}
             >
@@ -263,7 +263,7 @@ export function CustomTreeWorkspacePage() {
                     open={settingsOpen}
                     onClose={() => setSettingsOpen(false)}
                     label="Custom tree settings"
-                    className="border-r border-border-main bg-[#0c0e0d] p-4 lg:sticky lg:top-0 lg:max-h-[100svh] lg:p-5"
+                    className="tf-settings border-r border-white/10 p-4 lg:p-5"
                 >
                     <section aria-labelledby="custom-build-title">
                         <p className="tf-eyebrow">YOUR TREE</p>
@@ -485,8 +485,8 @@ export function CustomTreeWorkspacePage() {
                     </section>
                 </SettingsPanel>
 
-                <section aria-label="Custom tree visualization" className="flex min-w-0 flex-col bg-main-bg">
-                    <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border-main px-4 py-3 sm:px-5">
+                <section aria-label="Custom tree visualization" className="tf-stage">
+                    <div className="tf-float tf-float-toolbar">
                         <div className="flex min-w-0 items-center gap-3">
                             <SettingsPanelToggle
                                 open={settingsOpen}
@@ -500,7 +500,7 @@ export function CustomTreeWorkspacePage() {
                                 </p>
                             </div>
                         </div>
-                        <span className="font-mono text-[11px] uppercase text-text-muted">
+                        <span className="hidden border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted lg:block">
                             {run
                                 ? run.kind === 'search'
                                     ? 'SEARCH / LEVEL ORDER'
@@ -509,8 +509,8 @@ export function CustomTreeWorkspacePage() {
                         </span>
                     </div>
 
-                    <div className="p-3 sm:p-5">
-                        <div className="tf-panel tf-canvas-bg relative aspect-square min-h-75 max-h-160 w-full overflow-hidden sm:aspect-[1.45] sm:min-h-65">
+                    <div className="absolute inset-0">
+                        <div className="relative h-full w-full overflow-hidden">
                             <CustomTreeCanvas
                                 tree={tree}
                                 selectedNodeId={selectedNodeId}
@@ -522,7 +522,7 @@ export function CustomTreeWorkspacePage() {
                                 <button
                                     type="button"
                                     onClick={() => setSettingsOpen(true)}
-                                    className="tf-button tf-button-secondary absolute left-3 top-3 z-20 min-h-9 px-3 text-xs"
+                                    className="tf-float tf-tool-btn absolute left-3 top-20 z-20 text-xs"
                                 >
                                     Node {selectedNode.value} · edit / add child
                                 </button>
@@ -530,7 +530,7 @@ export function CustomTreeWorkspacePage() {
                         </div>
                     </div>
 
-                    <section aria-labelledby="custom-playback-title" className="mt-auto border-t border-border-main px-4 py-4 sm:px-5">
+                    <section aria-labelledby="custom-playback-title" className="tf-float tf-dock">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h2 id="custom-playback-title" className="text-sm font-medium">
                                 {run?.kind === 'search' ? 'Search playback' : 'Traversal playback'}
@@ -542,7 +542,7 @@ export function CustomTreeWorkspacePage() {
                         {!run && (
                             <p className="mt-2 text-sm leading-6 text-text-muted">
                                 Run a search or traversal from Settings — playback and the result
-                                stay here under the canvas, even with the panel hidden.
+                                stay in this dock over the canvas, even with the panel hidden.
                             </p>
                         )}
                         {run && (

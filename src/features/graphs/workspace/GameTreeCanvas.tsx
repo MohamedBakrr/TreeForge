@@ -52,7 +52,7 @@ export function GameTreeCanvas({ tree, title, state }: GameTreeCanvasProps) {
     return (
         <svg
             viewBox={`0 0 ${width} ${height}`}
-            className="h-auto w-full"
+            className="h-full w-full"
             preserveAspectRatio="xMidYMid meet"
             role="img"
             aria-label={`Game tree canvas: ${title}`}

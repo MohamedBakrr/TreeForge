@@ -309,7 +309,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
     };
 
     return (
-        <div className="flex min-h-screen flex-col bg-main-bg text-text-primary">
+        <div className="tf-app-shell text-text-primary">
             {persistenceError && (
                 <div role="alert" className="border-b border-warning/40 bg-[#17150f] px-4 py-2 text-center text-sm text-warning">
                     {persistenceError}
@@ -345,7 +345,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     : 'Build a self-balancing AVL tree, edit and remove nodes, and visualize rotations and tree traversals.'}
                 path={`/workspace/${treeType}`}
             />
-            <header className="flex h-16 shrink-0 items-center justify-between border-b border-border-main bg-[#0c0e0d] px-4 sm:px-6">
+            <header className="tf-app-header">
                 <div className="flex min-w-0 items-center gap-3 sm:gap-5">
                     <Link to="/" aria-label="Back to TreeForge home" className="inline-flex h-9 w-9 shrink-0 items-center justify-center border border-border-main text-text-secondary transition-colors hover:text-text-primary">
                         <ArrowLeft aria-hidden="true" size={16} />
@@ -366,8 +366,8 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
             </header>
 
             <main
-                className={`relative grid flex-1 grid-cols-1 lg:min-h-[calc(100svh-4rem)] ${settingsOpen
-                    ? 'lg:grid-cols-[300px_minmax(0,1fr)]'
+                className={`tf-workspace-grid ${settingsOpen
+                    ? 'lg:grid-cols-[320px_minmax(0,1fr)]'
                     : 'lg:grid-cols-[minmax(0,1fr)]'}`}
             >
                 <SettingsPanel
@@ -375,7 +375,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     open={settingsOpen}
                     onClose={() => setSettingsOpen(false)}
                     label="Tree workspace settings"
-                    className="border-r border-border-main bg-[#0c0e0d] p-4 lg:sticky lg:top-0 lg:max-h-[100svh] lg:p-5"
+                    className="tf-settings border-r border-white/10 p-4 lg:p-5"
                 >
                     <section aria-labelledby="workspace-controls-title">
                         <p className="tf-eyebrow">TREE OPERATIONS</p>
@@ -590,8 +590,8 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     </section>
                 </SettingsPanel>
 
-                <section aria-label="Tree visualization" className="flex min-w-0 flex-col bg-main-bg">
-                    <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border-main px-4 py-3 sm:px-5">
+                <section aria-label="Tree visualization" className="tf-stage">
+                    <div className="tf-float tf-float-toolbar">
                         <div className="flex min-w-0 items-center gap-3">
                             <SettingsPanelToggle
                                 open={settingsOpen}
@@ -605,7 +605,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                             </p>
                             </div>
                         </div>
-                        <span className="font-mono text-[11px] text-text-muted">
+                        <span className="hidden border-l border-white/10 pl-3 font-mono text-[11px] text-text-muted lg:block">
                             {traversalOrder === 'inorder'
                                 ? 'INORDER / LEFT → NODE → RIGHT'
                                 : traversalOrder === 'preorder'
@@ -616,8 +616,8 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                         </span>
                     </div>
 
-                    <div className="p-3 sm:p-5">
-                        <div className="tf-panel tf-canvas-bg relative aspect-square min-h-75 max-h-160 w-full overflow-hidden sm:aspect-[1.45] sm:min-h-65">
+                    <div className="absolute inset-0">
+                        <div className="relative h-full w-full overflow-hidden">
                             <TreeCanvas
                                 nodes={nodes}
                                 rootId={rootId}
@@ -632,7 +632,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                 <button
                                     type="button"
                                     onClick={() => setSettingsOpen(true)}
-                                    className="tf-button tf-button-secondary absolute left-3 top-3 z-20 min-h-9 px-3 text-xs"
+                                    className="tf-float tf-tool-btn absolute left-3 top-20 z-20 text-xs"
                                 >
                                     Node {selectedNode.value} · inspect / edit
                                 </button>
@@ -640,15 +640,15 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                         </div>
                     </div>
 
-                    <details open={activeTrace.length > 0} className="mt-auto border-t border-border-main">
-                        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium sm:px-5 [&::-webkit-details-marker]:hidden">
+                    <details open={activeTrace.length > 0} className="tf-float tf-dock">
+                        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
                             <span>Operation trace</span>
                             <span className="font-mono text-xs text-text-muted">
                                 {activeTrace.length ? `${currentStepIndex + 1} / ${activeTrace.length}` : 'No active operation'}
                             </span>
                         </summary>
                         {activeTrace.length > 0 && (
-                            <div className="border-t border-border-main px-4 py-3 sm:px-5">
+                            <div className="mt-2 border-t border-white/10 pt-3">
                                 <p role="status" aria-live="polite" className="mb-3 text-sm leading-6 text-text-secondary">
                                     {currentEvent?.message ?? ''}
                                 </p>

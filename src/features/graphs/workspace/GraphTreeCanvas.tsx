@@ -59,7 +59,7 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
     return (
         <svg
             viewBox={`0 0 ${width} ${height}`}
-            className="h-auto w-full"
+            className="h-full w-full"
             preserveAspectRatio="xMidYMid meet"
             role="img"
             aria-label={`Converted ${conversion.method.toUpperCase()} tree with ${conversion.roots.length} root${conversion.roots.length === 1 ? '' : 's'}`}

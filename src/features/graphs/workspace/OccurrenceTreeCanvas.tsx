@@ -60,7 +60,7 @@ export function OccurrenceTreeCanvas({ tree, labels, state }: OccurrenceTreeCanv
     return (
         <svg
             viewBox={`0 0 ${layout.width} ${layout.height}`}
-            className="h-auto w-full"
+            className="h-full w-full"
             preserveAspectRatio="xMidYMid meet"
             role="img"
             aria-label="Search tree derived from discovery events"
