@@ -1,8 +1,8 @@
-import { ArrowLeft, Eraser, MousePointer2, Plus, RotateCcw, Spline, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Copy, Eraser, Flag, ListTree, MousePointer2, Network, Play, Plus, RotateCcw, Shapes, Spline, Trash2, TreeDeciduous, Waypoints } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RepositoryLink } from '../../../app/RepositoryLink';
-import { SettingsPanel, SettingsPanelToggle } from '../../../app/SettingsPanel';
+import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
 import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
 import {
     GRAPH_TO_TREE_LABELS,
@@ -90,10 +90,8 @@ function isGameRun(run: SearchRun | GameRun): run is GameRun {
     return run.result.kind === 'game';
 }
 
-const SELECT_CLASS = 'tf-select mt-1';
+const SELECT_CLASS = 'tf-select';
 
-const PICK_PRESSED = 'border-accent-lime text-accent-lime';
-const PICK_IDLE = 'text-text-muted';
 
 export function GraphWorkspacePage() {
     const [algorithm, setAlgorithm] = useState<AlgorithmId>('dfs');
@@ -341,17 +339,12 @@ export function GraphWorkspacePage() {
                     </Link>
                     <span className="hidden text-xs font-semibold tracking-[0.18em] sm:inline">TREEFORGE</span>
                     <span className="h-5 w-px bg-white/10" />
-                    <div className="min-w-0">
-                        <h1 className="truncate text-sm font-medium tracking-tight sm:text-base">Watch the frontier move.</h1>
-                        <p className="hidden truncate text-xs text-text-muted md:block">
-                            Graph workspace · run an algorithm, build your own graph, or convert it to a tree
-                        </p>
-                    </div>
+                    <h1 className="truncate text-sm font-medium tracking-tight">Graph workspace</h1>
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-1 sm:gap-2">
-                    <Link to="/learn" className="tf-nav-link hidden sm:inline-block">Learn</Link>
-                    <Link to="/workspace/bst" className="tf-nav-link hidden md:inline-block">Tree workspace</Link>
-                    <Link to="/workspace/custom" className="tf-nav-link hidden md:inline-block">My own tree</Link>
+                    <Link to="/learn" aria-label="Learn" title="Learn" className="tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
+                    <Link to="/workspace/bst" aria-label="Tree workspace" title="Tree workspace" className="tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
+                    <Link to="/workspace/custom" aria-label="My own tree" title="My own tree" className="tf-icon-btn hidden md:inline-flex"><Shapes aria-hidden="true" size={17} /></Link>
                     <RepositoryLink />
                 </nav>
             </header>
@@ -360,7 +353,7 @@ export function GraphWorkspacePage() {
 
                 <div
                     className={`tf-workspace-grid ${settingsOpen
-                        ? 'lg:grid-cols-[340px_minmax(0,1fr)]'
+                        ? 'lg:grid-cols-[300px_minmax(0,1fr)]'
                         : 'lg:grid-cols-[minmax(0,1fr)]'}`}
                 >
                     <SettingsPanel
@@ -368,401 +361,207 @@ export function GraphWorkspacePage() {
                         open={settingsOpen}
                         onClose={() => setSettingsOpen(false)}
                         label="Graph workspace settings"
-                        className="tf-settings border-r border-white/10 p-4 lg:p-5"
+                        className="tf-settings border-r border-white/10 p-3"
                     >
-                        <section aria-labelledby="run-setup-title">
-                            <p id="run-setup-title" className="tf-eyebrow">RUN SETUP</p>
-
-                            <fieldset className="mt-4">
-                                <legend className="text-sm text-text-secondary">Algorithm</legend>
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                    {ALL_ALGORITHMS.map((id) => (
-                                        <button
-                                            key={id}
-                                            type="button"
-                                            aria-pressed={algorithm === id}
-                                            onClick={() => switchAlgorithm(id)}
-                                            className={`tf-button tf-button-secondary min-h-9 px-3 ${algorithm === id ? PICK_PRESSED : PICK_IDLE}`}
-                                        >
-                                            {ALGORITHM_LABELS[id]}
-                                        </button>
-                                    ))}
-                                </div>
-                            </fieldset>
-
-                            {searchMode && (
-                                <fieldset className="mt-5">
-                                    <legend className="text-sm text-text-secondary">Graph source</legend>
-                                    <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Graph source">
-                                        <button
-                                            type="button"
-                                            aria-pressed={source === 'example'}
-                                            onClick={() => { setSource('example'); setRun(null); setError(null); setConversion(null); }}
-                                            className={`tf-button tf-button-secondary min-h-10 px-3 ${source === 'example' ? PICK_PRESSED : PICK_IDLE}`}
-                                        >
-                                            Examples
-                                        </button>
-                                        <button
-                                            type="button"
-                                            aria-pressed={source === 'custom'}
-                                            onClick={() => { setSource('custom'); setRun(null); setError(null); setConversion(null); }}
-                                            className={`tf-button tf-button-secondary min-h-10 px-3 ${source === 'custom' ? PICK_PRESSED : PICK_IDLE}`}
-                                        >
-                                            Build your own
-                                        </button>
-                                    </div>
-                                </fieldset>
-                            )}
-
-                            {!customMode && (
-                                <fieldset className="mt-5">
-                                    <legend className="text-sm text-text-secondary">{searchMode ? 'Example graph' : 'Example tree'}</legend>
-                                    <div className="mt-2 flex flex-wrap gap-2">
-                                        {(searchMode ? searchExamples : gameExamples).map((example) => (
-                                            <button
-                                                key={example.id}
-                                                type="button"
-                                                aria-pressed={exampleId === example.id}
-                                                onClick={() => applyExample(example.id)}
-                                                className={`tf-button tf-button-secondary min-h-9 px-3 text-xs ${exampleId === example.id ? PICK_PRESSED : PICK_IDLE}`}
-                                            >
-                                                {example.title}
-                                            </button>
+                        <SettingsSection icon={Play} title="Run" name="graph-settings" defaultOpen>
+                            <div className="flex flex-col gap-2">
+                                <label className="tf-field">
+                                    <span><Network aria-hidden="true" size={14} /> Algorithm</span>
+                                    <select
+                                        aria-label="Algorithm"
+                                        value={algorithm}
+                                        onChange={(event) => switchAlgorithm(event.target.value as AlgorithmId)}
+                                        className={SELECT_CLASS}
+                                    >
+                                        {ALL_ALGORITHMS.map((id) => (
+                                            <option key={id} value={id}>{ALGORITHM_LABELS[id]}</option>
                                         ))}
-                                    </div>
-                                    {searchMode && builtGraph && (
-                                        <button
-                                            type="button"
-                                            className="mt-3 text-sm font-medium text-accent-lime hover:text-accent-lime-hover"
-                                            onClick={() => {
-                                                editCustomModel(importGraph(builtGraph.model));
-                                                setSource('custom');
-                                                setEditorNotice('Example copied into your graph — edit it freely.');
-                                            }}
-                                        >
-                                            Copy this example into my graph
-                                        </button>
-                                    )}
-                                </fieldset>
-                            )}
+                                    </select>
+                                </label>
 
-                            {customMode && (
-                                <div className="mt-5">
-                                    <p className="text-sm text-text-secondary">Editor tools</p>
-                                    <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Editor tools">
-                                        {([
-                                            ['move', 'Move / select', MousePointer2],
-                                            ['add-node', 'Add node', Plus],
-                                            ['add-edge', 'Add edge', Spline],
-                                            ['delete', 'Delete', Trash2],
-                                        ] as const).map(([id, label, Icon]) => (
-                                            <button
-                                                key={id}
-                                                type="button"
-                                                aria-pressed={tool === id}
-                                                onClick={() => { setTool(id); setConnectFromId(null); setEditorNotice(null); }}
-                                                className={`tf-button tf-button-secondary min-h-10 px-3 text-xs ${tool === id ? PICK_PRESSED : PICK_IDLE}`}
-                                            >
-                                                <Icon aria-hidden="true" size={14} /> {label}
-                                            </button>
-                                        ))}
+                                {searchMode && (
+                                    <label className="tf-field">
+                                        <span><Waypoints aria-hidden="true" size={14} /> Source</span>
+                                        <select
+                                            aria-label="Graph source"
+                                            value={source}
+                                            onChange={(event) => { setSource(event.target.value as 'example' | 'custom'); setRun(null); setError(null); setConversion(null); }}
+                                            className={SELECT_CLASS}
+                                        >
+                                            <option value="example">Examples</option>
+                                            <option value="custom">Build your own</option>
+                                        </select>
+                                    </label>
+                                )}
+
+                                {!customMode && (
+                                    <label className="tf-field">
+                                        <span><ListTree aria-hidden="true" size={14} /> {searchMode ? 'Example' : 'Tree'}</span>
+                                        <select
+                                            aria-label={searchMode ? 'Example graph' : 'Example tree'}
+                                            value={exampleId}
+                                            onChange={(event) => applyExample(event.target.value)}
+                                            className={SELECT_CLASS}
+                                        >
+                                            {(searchMode ? searchExamples : gameExamples).map((example) => (
+                                                <option key={example.id} value={example.id}>{example.title}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                )}
+                                {searchMode && !customMode && builtGraph && (
+                                    <button
+                                        type="button"
+                                        title="Copy this example into my graph"
+                                        aria-label="Copy this example into my graph"
+                                        className="tf-icon-btn self-end"
+                                        onClick={() => {
+                                            editCustomModel(importGraph(builtGraph.model));
+                                            setSource('custom');
+                                            setEditorNotice('Example copied — edit it freely.');
+                                        }}
+                                    >
+                                        <Copy aria-hidden="true" size={16} />
+                                    </button>
+                                )}
+
+                                {searchMode && !customMode && startOptions.length > 0 && (
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <label className="tf-field !gap-1.5">
+                                            <span className="!w-auto"><Play aria-hidden="true" size={13} /> Start</span>
+                                            <select aria-label="Start" value={startLabel} onChange={(event) => { setStartLabel(event.target.value); setRun(null); setError(null); }} className={SELECT_CLASS}>
+                                                {startOptions.map((label) => <option key={label} value={label}>{label}</option>)}
+                                            </select>
+                                        </label>
+                                        <label className="tf-field !gap-1.5">
+                                            <span className="!w-auto"><Flag aria-hidden="true" size={13} /> Goal</span>
+                                            <select aria-label="Goal" value={goalLabel} onChange={(event) => { setGoalLabel(event.target.value); setRun(null); setError(null); }} className={SELECT_CLASS}>
+                                                <option value="">—</option>
+                                                {startOptions.map((label) => <option key={label} value={label}>{label}</option>)}
+                                            </select>
+                                        </label>
+                                        {needsGoal && goalLabel === '' && (
+                                            <span className="col-span-2 text-xs text-warning">Goal required by {ALGORITHM_LABELS[algorithm]}.</span>
+                                        )}
                                     </div>
-                                    <p className="mt-3 text-xs leading-5 text-text-muted">
-                                        {tool === 'add-node' && 'Click anywhere on the canvas to place a node.'}
-                                        {tool === 'add-edge' && 'Click one node, then another, to connect them.'}
-                                        {tool === 'move' && 'Drag nodes to arrange them. Click a node or edge to edit it.'}
-                                        {tool === 'delete' && 'Click a node or edge to remove it.'}
+                                )}
+
+                                {customMode && customModel.nodes.length > 0 && (
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <label className="tf-field !gap-1.5">
+                                            <span className="!w-auto"><Play aria-hidden="true" size={13} /> Start</span>
+                                            <select aria-label="Start" value={effectiveCustomStartId ?? ''} onChange={(event) => { setCustomStartId(event.target.value || null); setRun(null); setError(null); }} className={SELECT_CLASS}>
+                                                {customModel.nodes.map((node) => <option key={node.id} value={node.id}>{node.label}</option>)}
+                                            </select>
+                                        </label>
+                                        <label className="tf-field !gap-1.5">
+                                            <span className="!w-auto"><Flag aria-hidden="true" size={13} /> Goal</span>
+                                            <select aria-label="Goal" value={effectiveCustomGoalId ?? ''} onChange={(event) => { setCustomGoalId(event.target.value || null); setRun(null); setError(null); }} className={SELECT_CLASS}>
+                                                <option value="">—</option>
+                                                {customModel.nodes.map((node) => <option key={node.id} value={node.id}>{node.label}</option>)}
+                                            </select>
+                                        </label>
+                                        {needsGoal && !effectiveCustomGoalId && (
+                                            <span className="col-span-2 text-xs text-warning">Goal required by {ALGORITHM_LABELS[algorithm]}.</span>
+                                        )}
+                                    </div>
+                                )}
+
+                                {error && <p role="alert" className="text-[13px] leading-5 text-error">{error}</p>}
+                            </div>
+                        </SettingsSection>
+
+                        {customMode && (
+                            <SettingsSection icon={MousePointer2} title="Editor" name="graph-settings">
+                                <div className="flex flex-col gap-2">
+                                    <p className="truncate text-xs text-text-muted" title={editorNotice ?? undefined}>
+                                        {editorNotice
+                                            ?? (tool === 'add-node' ? 'Click the canvas to place a node.'
+                                                : tool === 'add-edge' ? 'Click two nodes to connect them.'
+                                                    : tool === 'delete' ? 'Click a node or edge to remove it.'
+                                                        : 'Drag nodes; click one to edit it.')}
                                     </p>
-                                    {editorNotice && (
-                                        <p role="status" className="mt-2 text-xs leading-5 text-accent-cyan">{editorNotice}</p>
-                                    )}
-
-                                    <div className="mt-4 grid grid-cols-2 gap-2">
-                                        <button
-                                            type="button"
-                                            aria-pressed={customModel.direction === 'undirected'}
-                                            onClick={() => editCustomModel(setDirection(customModel, 'undirected'))}
-                                            className={`tf-button tf-button-secondary min-h-9 px-3 text-xs ${customModel.direction === 'undirected' ? PICK_PRESSED : PICK_IDLE}`}
+                                    <label className="tf-field">
+                                        <span><Spline aria-hidden="true" size={14} /> Edges</span>
+                                        <select
+                                            aria-label="Edge direction"
+                                            value={customModel.direction}
+                                            onChange={(event) => editCustomModel(setDirection(customModel, event.target.value as 'undirected' | 'directed'))}
+                                            className={SELECT_CLASS}
                                         >
-                                            Undirected
+                                            <option value="undirected">Undirected</option>
+                                            <option value="directed">Directed →</option>
+                                        </select>
+                                    </label>
+                                    <div className="flex items-center gap-1">
+                                        <button type="button" title="Starter graph" aria-label="Starter graph" className="tf-icon-btn" onClick={() => { editCustomModel(starterGraph()); setSelectedNodeId(null); setSelectedEdgeId(null); setEditorNotice('Starter graph restored.'); }}>
+                                            <RotateCcw aria-hidden="true" size={16} />
                                         </button>
-                                        <button
-                                            type="button"
-                                            aria-pressed={customModel.direction === 'directed'}
-                                            onClick={() => editCustomModel(setDirection(customModel, 'directed'))}
-                                            className={`tf-button tf-button-secondary min-h-9 px-3 text-xs ${customModel.direction === 'directed' ? PICK_PRESSED : PICK_IDLE}`}
-                                        >
-                                            Directed →
+                                        <button type="button" title="Clear canvas" aria-label="Clear canvas" className="tf-icon-btn" onClick={() => { editCustomModel(createGraph(customModel.direction)); setSelectedNodeId(null); setSelectedEdgeId(null); setEditorNotice('Canvas cleared.'); }}>
+                                            <Eraser aria-hidden="true" size={16} />
                                         </button>
+                                        <span className="ml-auto font-mono text-[11px] text-text-muted" title="Saved on this device">
+                                            {customModel.nodes.length} nodes · {customModel.edges.length} edges · saved
+                                        </span>
                                     </div>
-
-                                    <div className="mt-3 flex flex-wrap gap-2">
-                                        <button
-                                            type="button"
-                                            className="tf-button tf-button-secondary min-h-9 px-3 text-xs"
-                                            onClick={() => {
-                                                editCustomModel(starterGraph());
-                                                setSelectedNodeId(null);
-                                                setSelectedEdgeId(null);
-                                                setEditorNotice('Starter graph restored.');
-                                            }}
-                                        >
-                                            <RotateCcw aria-hidden="true" size={13} /> Starter graph
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="tf-button tf-button-secondary min-h-9 px-3 text-xs"
-                                            onClick={() => {
-                                                editCustomModel(createGraph(customModel.direction));
-                                                setSelectedNodeId(null);
-                                                setSelectedEdgeId(null);
-                                                setEditorNotice('Canvas cleared. Add your first node.');
-                                            }}
-                                        >
-                                            <Eraser aria-hidden="true" size={13} /> Clear
-                                        </button>
-                                    </div>
-                                    <p className="mt-3 font-mono text-xs text-text-muted">
-                                        {customModel.nodes.length} nodes · {customModel.edges.length} edges · saved on this device
-                                    </p>
 
                                     {selectedNode && (
-                                        <div className="mt-4 rounded-2xl border border-border-main bg-main-bg/60 p-4">
-                                            <p className="tf-eyebrow">NODE {selectedNode.label}</p>
-                                            <label className="mt-3 block text-sm text-text-secondary">
-                                                Label
-                                                <input
-                                                    aria-label="Node label"
-                                                    className="tf-input mt-1"
-                                                    value={selectedNode.label}
-                                                    maxLength={3}
-                                                    onChange={(event) => {
-                                                        const result = setNodeLabel(customModel, selectedNode.id, event.target.value.toUpperCase());
-                                                        if (result.ok) editCustomModel(result.model);
-                                                        else setEditorNotice(result.error);
-                                                    }}
-                                                />
-                                            </label>
-                                            <label className="mt-3 block text-sm text-text-secondary">
-                                                Heuristic h(n) for A*
-                                                <input
-                                                    aria-label="Node heuristic"
-                                                    className="tf-input mt-1"
-                                                    type="number"
-                                                    step="any"
-                                                    value={selectedNode.heuristic ?? ''}
-                                                    placeholder="none"
-                                                    onChange={(event) => {
-                                                        const raw = event.target.value;
-                                                        const result = setNodeHeuristic(
-                                                            customModel,
-                                                            selectedNode.id,
-                                                            raw === '' ? undefined : Number(raw),
-                                                        );
-                                                        if (result.ok) editCustomModel(result.model);
-                                                    }}
-                                                />
-                                            </label>
-                                            <div className="mt-3 flex flex-wrap gap-2">
-                                                <button type="button" className="tf-button tf-button-secondary min-h-9 px-3 text-xs" onClick={() => { setCustomStartId(selectedNode.id); setRun(null); }}>
-                                                    Set as start
-                                                </button>
-                                                <button type="button" className="tf-button tf-button-secondary min-h-9 px-3 text-xs" onClick={() => { setCustomGoalId(selectedNode.id); setRun(null); }}>
-                                                    Set as goal
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="tf-button min-h-9 border border-border-main px-3 text-xs text-text-secondary hover:border-error hover:text-error"
-                                                    onClick={() => { editCustomModel(removeNode(customModel, selectedNode.id)); setSelectedNodeId(null); }}
-                                                >
-                                                    <Trash2 aria-hidden="true" size={13} /> Delete node
-                                                </button>
+                                        <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
+                                            <p className="tf-eyebrow">Node {selectedNode.label}</p>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <input aria-label="Node label" title="Label" className="tf-input" value={selectedNode.label} maxLength={3} onChange={(event) => { const result = setNodeLabel(customModel, selectedNode.id, event.target.value.toUpperCase()); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }} />
+                                                <input aria-label="Node heuristic" title="Heuristic h(n) for A*" className="tf-input" type="number" step="any" value={selectedNode.heuristic ?? ''} placeholder="h(n)" onChange={(event) => { const raw = event.target.value; const result = setNodeHeuristic(customModel, selectedNode.id, raw === '' ? undefined : Number(raw)); if (result.ok) editCustomModel(result.model); }} />
+                                            </div>
+                                            <div className="flex items-center gap-1">
+                                                <button type="button" title="Set as start" aria-label="Set as start" className="tf-icon-btn" onClick={() => { setCustomStartId(selectedNode.id); setRun(null); }}><Play aria-hidden="true" size={15} /></button>
+                                                <button type="button" title="Set as goal" aria-label="Set as goal" className="tf-icon-btn" onClick={() => { setCustomGoalId(selectedNode.id); setRun(null); }}><Flag aria-hidden="true" size={15} /></button>
+                                                <button type="button" title="Delete node" aria-label="Delete node" className="tf-icon-btn ml-auto hover:!text-error" onClick={() => { editCustomModel(removeNode(customModel, selectedNode.id)); setSelectedNodeId(null); }}><Trash2 aria-hidden="true" size={15} /></button>
                                             </div>
                                         </div>
                                     )}
-
                                     {selectedEdge && (
-                                        <div className="mt-4 rounded-2xl border border-border-main bg-main-bg/60 p-4">
-                                            <p className="tf-eyebrow">
-                                                EDGE {labelMap.get(selectedEdge.source)} {customModel.direction === 'directed' ? '→' : '—'} {labelMap.get(selectedEdge.target)}
-                                            </p>
-                                            <label className="mt-3 block text-sm text-text-secondary">
-                                                Weight
-                                                <input
-                                                    aria-label="Edge weight"
-                                                    className="tf-input mt-1"
-                                                    type="number"
-                                                    step="any"
-                                                    value={selectedEdge.weight}
-                                                    onChange={(event) => {
-                                                        const result = setEdgeWeight(customModel, selectedEdge.id, Number(event.target.value));
-                                                        if (result.ok) editCustomModel(result.model);
-                                                    }}
-                                                />
-                                            </label>
-                                            <button
-                                                type="button"
-                                                className="tf-button mt-3 min-h-9 border border-border-main px-3 text-xs text-text-secondary hover:border-error hover:text-error"
-                                                onClick={() => { editCustomModel(removeEdge(customModel, selectedEdge.id)); setSelectedEdgeId(null); }}
-                                            >
-                                                <Trash2 aria-hidden="true" size={13} /> Delete edge
-                                            </button>
+                                        <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
+                                            <p className="tf-eyebrow">Edge {labelMap.get(selectedEdge.source)} {customModel.direction === 'directed' ? '→' : '—'} {labelMap.get(selectedEdge.target)}</p>
+                                            <div className="flex items-center gap-1">
+                                                <input aria-label="Edge weight" title="Weight" className="tf-input" type="number" step="any" value={selectedEdge.weight} onChange={(event) => { const result = setEdgeWeight(customModel, selectedEdge.id, Number(event.target.value)); if (result.ok) editCustomModel(result.model); }} />
+                                                <button type="button" title="Delete edge" aria-label="Delete edge" className="tf-icon-btn hover:!text-error" onClick={() => { editCustomModel(removeEdge(customModel, selectedEdge.id)); setSelectedEdgeId(null); }}><Trash2 aria-hidden="true" size={15} /></button>
+                                            </div>
                                         </div>
                                     )}
                                 </div>
-                            )}
-
-                            {searchMode && !customMode && startOptions.length > 0 && (
-                                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                                    <label className="text-sm text-text-secondary">
-                                        Start
-                                        <select
-                                            aria-label="Start"
-                                            value={startLabel}
-                                            onChange={(event) => {
-                                                setStartLabel(event.target.value);
-                                                setRun(null);
-                                                setError(null);
-                                            }}
-                                            className={SELECT_CLASS}
-                                        >
-                                            {startOptions.map((label) => (
-                                                <option key={label} value={label}>{label}</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <label className="text-sm text-text-secondary">
-                                        Goal
-                                        <select
-                                            aria-label="Goal"
-                                            value={goalLabel}
-                                            onChange={(event) => {
-                                                setGoalLabel(event.target.value);
-                                                setRun(null);
-                                                setError(null);
-                                            }}
-                                            className={SELECT_CLASS}
-                                        >
-                                            <option value="">— no goal —</option>
-                                            {startOptions.map((label) => (
-                                                <option key={label} value={label}>{label}</option>
-                                            ))}
-                                        </select>
-                                        {needsGoal && goalLabel === '' && (
-                                            <span className="mt-1 block text-xs text-warning">
-                                                Required by {ALGORITHM_LABELS[algorithm]}.
-                                            </span>
-                                        )}
-                                    </label>
-                                </div>
-                            )}
-
-                            {customMode && customModel.nodes.length > 0 && (
-                                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                                    <label className="text-sm text-text-secondary">
-                                        Start
-                                        <select
-                                            aria-label="Start"
-                                            value={effectiveCustomStartId ?? ''}
-                                            onChange={(event) => { setCustomStartId(event.target.value || null); setRun(null); setError(null); }}
-                                            className={SELECT_CLASS}
-                                        >
-                                            {customModel.nodes.map((node) => (
-                                                <option key={node.id} value={node.id}>{node.label}</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <label className="text-sm text-text-secondary">
-                                        Goal
-                                        <select
-                                            aria-label="Goal"
-                                            value={effectiveCustomGoalId ?? ''}
-                                            onChange={(event) => { setCustomGoalId(event.target.value || null); setRun(null); setError(null); }}
-                                            className={SELECT_CLASS}
-                                        >
-                                            <option value="">— no goal —</option>
-                                            {customModel.nodes.map((node) => (
-                                                <option key={node.id} value={node.id}>{node.label}</option>
-                                            ))}
-                                        </select>
-                                        {needsGoal && !effectiveCustomGoalId && (
-                                            <span className="mt-1 block text-xs text-warning">
-                                                Required by {ALGORITHM_LABELS[algorithm]}.
-                                            </span>
-                                        )}
-                                    </label>
-                                </div>
-                            )}
-
-                            {error && (
-                                <p role="alert" className="mt-4 text-sm leading-6 text-error">{error}</p>
-                            )}
-
-                            <button type="button" onClick={handleRun} className="tf-button tf-button-primary mt-5">
-                                Run algorithm
-                            </button>
-                        </section>
-
+                            </SettingsSection>
+                        )}
 
                         {searchMode && (
-                            <section aria-labelledby="convert-title" className="mt-7 border-t border-border-main pt-5">
-                                <p id="convert-title" className="tf-eyebrow">CONVERT TO TREE</p>
-                                <p className="mt-2 text-sm leading-5 text-text-secondary">
-                                    Turn this graph into a spanning tree or forest, rooted at the
-                                    Start node. Unreached components become extra trees.
-                                </p>
-                                <fieldset className="mt-4">
-                                    <legend className="text-sm text-text-secondary">Method</legend>
-                                    <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Conversion method">
-                                        {([
-                                            ['bfs', 'BFS tree'],
-                                            ['dfs', 'DFS tree'],
-                                            ['mst', 'MST · Kruskal'],
-                                        ] as const).map(([id, label]) => (
-                                            <button
-                                                key={id}
-                                                type="button"
-                                                aria-pressed={convertMethod === id}
-                                                onClick={() => setConvertMethod(id)}
-                                                className={`tf-button tf-button-secondary min-h-9 px-3 text-xs ${convertMethod === id ? PICK_PRESSED : PICK_IDLE}`}
-                                            >
-                                                {label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </fieldset>
-                                {activeModel?.direction === 'directed' && (
-                                    <p className="mt-3 text-xs leading-5 text-warning">
-                                        {convertMethod === 'mst'
-                                            ? 'MST is an undirected notion: directed edges are treated as undirected for Kruskal.'
-                                            : 'BFS/DFS follow edge direction; nodes unreachable from Start root their own trees.'}
-                                    </p>
-                                )}
-                                <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-text-secondary">
-                                    <input
-                                        type="checkbox"
-                                        aria-label="Show non-tree edges"
-                                        checked={showNonTreeEdges}
-                                        onChange={(event) => setShowNonTreeEdges(event.target.checked)}
-                                        className="h-4 w-4 accent-[#c4ff68]"
-                                    />
-                                    Show non-tree edges (dashed)
-                                </label>
-                                <button
-                                    type="button"
-                                    onClick={handleConvert}
-                                    disabled={!activeModel || activeModel.nodes.length === 0}
-                                    className="tf-button tf-button-primary mt-4 w-full disabled:opacity-50"
-                                >
-                                    {activeConversion ? 'Re-run conversion' : 'Convert to tree'}
-                                </button>
-                                <p className="mt-2 text-xs leading-5 text-text-muted">
-                                    Works on the example and on your own graph. Converting never
-                                    changes the graph — go back any time. Editing the graph or
-                                    changing Start clears the conversion.
-                                </p>
-                            </section>
+                            <SettingsSection icon={TreeDeciduous} title="Convert to tree" name="graph-settings">
+                                <div className="flex flex-col gap-2">
+                                    <label className="tf-field">
+                                        <span><ListTree aria-hidden="true" size={14} /> Method</span>
+                                        <select aria-label="Conversion method" value={convertMethod} onChange={(event) => setConvertMethod(event.target.value as GraphToTreeMethod)} className={SELECT_CLASS}>
+                                            <option value="bfs">BFS tree</option>
+                                            <option value="dfs">DFS tree</option>
+                                            <option value="mst">MST · Kruskal</option>
+                                        </select>
+                                    </label>
+                                    {activeModel?.direction === 'directed' && (
+                                        <p className="text-xs leading-5 text-warning" title={convertMethod === 'mst' ? 'MST is undirected: directed edges are treated as undirected.' : 'BFS/DFS follow edge direction.'}>
+                                            {convertMethod === 'mst' ? 'Directed edges treated as undirected.' : 'Follows edge direction.'}
+                                        </p>
+                                    )}
+                                    <label className="flex cursor-pointer items-center gap-2 text-[13px] text-text-secondary">
+                                        <input type="checkbox" aria-label="Show non-tree edges" checked={showNonTreeEdges} onChange={(event) => setShowNonTreeEdges(event.target.checked)} className="h-4 w-4 accent-[#c4ff68]" />
+                                        Non-tree edges (dashed)
+                                    </label>
+                                    <button type="button" onClick={handleConvert} disabled={!activeModel || activeModel.nodes.length === 0} className="tf-button tf-button-secondary min-h-10 w-full disabled:opacity-50">
+                                        <TreeDeciduous aria-hidden="true" size={15} /> {activeConversion ? 'Re-run conversion' : 'Convert to tree'}
+                                    </button>
+                                </div>
+                            </SettingsSection>
                         )}
+
+                        <button type="button" onClick={handleRun} className="tf-button tf-button-primary mt-auto min-h-11 w-full shrink-0">
+                            <Play aria-hidden="true" size={16} /> Run algorithm
+                        </button>
                     </SettingsPanel>
 
                     <div className="tf-stage">
@@ -824,7 +623,7 @@ export function GraphWorkspacePage() {
                                         showNonTreeEdges={showNonTreeEdges}
                                     />
                                     <figcaption className="tf-legend">
-                                        solid lime = tree edge (weight beside it) · dashed violet = non-tree edge with its classification
+                                        solid tree edge · dashed non-tree
                                     </figcaption>
                                 </figure>
 
@@ -928,8 +727,8 @@ export function GraphWorkspacePage() {
                                         )}
                                         <figcaption className="tf-legend">
                                             {customMode
-                                                ? 'lime = start / current · dashed ring = goal · cyan = selected · thick lime = final path'
-                                                : 'filled = start · dashed ring = goal · lime = current / relaxed · thick = final path'}
+                                                ? 'lime start · dashed goal · cyan selected'
+                                                : 'filled start · dashed goal · thick path'}
                                         </figcaption>
                                     </figure>
                                     <figure className="relative hidden w-[300px] shrink-0 border-l border-white/10 bg-[#0b0f0c]/80 backdrop-blur-md md:block xl:w-[340px]">
@@ -940,7 +739,7 @@ export function GraphWorkspacePage() {
                                             state={playbackState}
                                         />
                                         <figcaption className="tf-legend">
-                                            one node per discovery event — skips never appear in this tree
+                                            one node per discovery
                                         </figcaption>
                                     </figure>
                                 </div>
@@ -949,7 +748,7 @@ export function GraphWorkspacePage() {
                                 <figure className="absolute inset-0">
                                     <GameTreeCanvas tree={gameTree} title={exampleTitle} state={playbackState} />
                                     <figcaption className="tf-legend">
-                                        v = utility or propagated value · α β = moving bounds · dashed = pruned or unread
+                                        v value · α β bounds · dashed pruned
                                     </figcaption>
                                 </figure>
                             )}
@@ -961,86 +760,62 @@ export function GraphWorkspacePage() {
                             )}
                         </section>
 
-                        <div className="tf-float tf-dock !max-h-[38dvh]"><div className="grid items-start gap-5 xl:grid-cols-[1.15fr_1fr_1.2fr]">
-                        <section aria-labelledby="playback-title">
-                            <p id="playback-title" className="tf-eyebrow">PLAYBACK</p>
-                            <PlaybackControls playback={playback} className="mt-3" />
-                            {searchMode && (
-                                <div className="mt-5">
-                                    <p className="tf-eyebrow">FRONTIER</p>
-                                    {playbackState.frontier.length === 0 ? (
-                                        <p className="mt-2 text-sm leading-6 text-text-muted">
-                                            Empty — nothing is waiting to expand.
-                                        </p>
-                                    ) : (
-                                        <ul className="mt-2 flex flex-wrap gap-2">
+                        <div className="tf-float tf-dock">
+                            <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
+                                <section aria-labelledby="playback-title" className="min-w-56 flex-1">
+                                    <p id="playback-title" className="sr-only">PLAYBACK</p>
+                                    <PlaybackControls playback={playback} />
+                                    {searchMode && playbackState.frontier.length > 0 && (
+                                        <ul aria-label="Frontier" className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                            <li className="tf-eyebrow">Frontier</li>
                                             {playbackState.frontier.map((nodeId, position) => (
-                                                <li
-                                                    key={`${nodeId}-${position}`}
-                                                    className="border border-border-main px-2 py-0.5 font-mono text-xs text-text-secondary"
-                                                >
-                                                    {labelMap.get(nodeId) ?? nodeId}
-                                                </li>
+                                                <li key={`${nodeId}-${position}`} className="tf-chip !px-2 !py-0">{labelMap.get(nodeId) ?? nodeId}</li>
                                             ))}
                                         </ul>
                                     )}
-                                </div>
-                            )}
-                        </section>
-
-                        <section aria-labelledby="result-title">
-                            <p id="result-title" className="tf-eyebrow">RESULT</p>
-                            {!run && (
-                                <p className="mt-2 text-sm leading-6 text-text-muted">
-                                    No run yet — the summary appears once you press Run algorithm.
-                                </p>
-                            )}
-                            {searchRun && <SearchResultSummary run={searchRun} labels={labelMap} done={done} />}
-                            {gameRun && <GameResultSummary run={gameRun} tree={gameTree} done={done} />}
-                        </section>
-
-                        <section aria-labelledby="trace-title">
-                            <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                <p id="trace-title" className="tf-eyebrow">EVENT TRACE</p>
-                                <p className="font-mono text-xs text-text-muted">{events.length} events</p>
+                                </section>
+                                <section aria-labelledby="result-title" className="min-w-52 flex-1">
+                                    <p id="result-title" className="sr-only">RESULT</p>
+                                    {!run && <p className="pt-2 text-[13px] text-text-muted">No run yet.</p>}
+                                    {searchRun && <SearchResultSummary run={searchRun} labels={labelMap} done={done} />}
+                                    {gameRun && <GameResultSummary run={gameRun} tree={gameTree} done={done} />}
+                                </section>
                             </div>
-                            {events.length === 0 ? (
-                                <p className="mt-3 text-sm leading-6 text-text-muted">
-                                    No run yet — press Run algorithm to record a trace.
-                                </p>
-                            ) : (
-                                <ol className="mt-3 max-h-44 divide-y divide-white/5 overflow-y-auto">
-                                    {events.map((event, position) => {
-                                        const isCurrent = position === playback.index;
-                                        return (
-                                            <li
-                                                key={position}
-                                                aria-current={isCurrent ? 'step' : undefined}
-                                                className={`flex gap-3 px-1 py-2 text-xs ${isCurrent
-                                                    ? 'bg-[#1d201e] text-text-primary'
-                                                    : position < playback.index
-                                                        ? 'text-text-muted'
-                                                        : 'text-text-muted opacity-60'}`}
-                                            >
-                                                <span className="font-mono">{String(position + 1).padStart(2, '0')}</span>
-                                                <span className={`shrink-0 font-mono ${isCurrent ? 'text-accent-lime' : ''}`}>
-                                                    {event.type}
-                                                </span>
-                                                <span className="min-w-0 flex-1 leading-5">{event.message}</span>
-                                            </li>
-                                        );
-                                    })}
-                                </ol>
-                            )}
-                        </section>
-                        </div></div>
+                            <details className="tf-trace mt-1 border-t border-white/10 pt-1">
+                                <summary>
+                                    <ListTree aria-hidden="true" size={14} />
+                                    <span id="trace-title">Event trace</span>
+                                    <span className="ml-auto font-mono normal-case tracking-normal">{events.length} events</span>
+                                </summary>
+                                {events.length === 0 ? (
+                                    <p className="py-2 text-[13px] text-text-muted">No run yet.</p>
+                                ) : (
+                                    <ol className="max-h-36 divide-y divide-white/5 overflow-y-auto">
+                                        {events.map((event, position) => {
+                                            const isCurrent = position === playback.index;
+                                            return (
+                                                <li
+                                                    key={position}
+                                                    aria-current={isCurrent ? 'step' : undefined}
+                                                    className={`flex gap-3 px-1 py-1.5 text-xs ${isCurrent ? 'bg-[#1d201e] text-text-primary' : 'text-text-muted'}`}
+                                                >
+                                                    <span className="font-mono">{String(position + 1).padStart(2, '0')}</span>
+                                                    <span className={`shrink-0 font-mono ${isCurrent ? 'text-accent-lime' : ''}`}>{event.type}</span>
+                                                    <span className="min-w-0 flex-1 leading-5">{event.message}</span>
+                                                </li>
+                                            );
+                                        })}
+                                    </ol>
+                                )}
+                            </details>
+                        </div>
 
                             </>
                         )}
 
-                        <p className="tf-float tf-float-chip hidden xl:block">
-                            <Link to="/learn" className="font-medium text-accent-lime hover:text-accent-lime-hover">
-                                Algorithm chapters →
+                        <p className="tf-float tf-float-chip hidden !p-1 xl:block">
+                            <Link to="/learn" aria-label="Algorithm chapters" title="Algorithm chapters" className="tf-icon-btn !h-9 !w-9 text-accent-lime">
+                                <BookOpen aria-hidden="true" size={16} />
                             </Link>
                         </p>
                     </div>
@@ -1078,8 +853,8 @@ function SearchResultSummary({
                 </ul>
             )}
             {!done ? (
-                <p className="mt-3 text-sm leading-6 text-text-muted">
-                    Playback will report the result when the run completes.
+                <p className="pt-2 text-[13px] text-text-muted">
+                    Result at the final step.
                 </p>
             ) : (
                 <div className="mt-3 space-y-3">
@@ -1151,8 +926,8 @@ function GameResultSummary({
                 </ul>
             )}
             {!done ? (
-                <p className="mt-3 text-sm leading-6 text-text-muted">
-                    Playback will report the result when the run completes.
+                <p className="pt-2 text-[13px] text-text-muted">
+                    Result at the final step.
                 </p>
             ) : (
                 <div className="mt-3 space-y-2">

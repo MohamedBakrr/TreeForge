@@ -1,4 +1,4 @@
-import { PanelLeftClose, Settings2, X } from 'lucide-react';
+import { ChevronDown, PanelLeftClose, Settings2, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { isMobileViewport } from './settingsPanelUtils';
 
@@ -31,11 +31,13 @@ export function SettingsPanelToggle({
             onClick={onToggle}
             aria-expanded={open}
             aria-controls={panelId}
-            className="tf-tool-btn shrink-0"
+            aria-label={open ? 'Hide settings' : 'Settings'}
+            title={open ? 'Hide settings' : 'Settings'}
+            className="tf-icon-btn shrink-0"
         >
             {open
-                ? <><PanelLeftClose aria-hidden="true" size={15} /> Hide settings</>
-                : <><Settings2 aria-hidden="true" size={15} /> Settings</>}
+                ? <PanelLeftClose aria-hidden="true" size={18} />
+                : <Settings2 aria-hidden="true" size={18} />}
         </button>
     );
 }
@@ -92,15 +94,15 @@ export function SettingsPanel({ id, open, onClose, label, className = '', childr
                 aria-hidden={!open}
                 className={[
                     // Mobile drawer.
-                    'fixed inset-y-0 left-0 z-50 w-[min(88vw,360px)] overflow-y-auto shadow-[0_24px_60px_rgb(0_0_0/55%)] transition-[transform,visibility] duration-200',
+                    'fixed inset-y-0 left-0 z-50 flex w-[min(88vw,340px)] flex-col overflow-hidden shadow-[0_24px_60px_rgb(0_0_0/55%)] transition-[transform,visibility] duration-200',
                     open ? 'visible translate-x-0' : 'invisible -translate-x-full',
                     // Desktop sidebar column; hidden removes it from the grid.
-                    'lg:static lg:z-auto lg:h-full lg:min-h-0 lg:w-auto lg:overflow-y-auto lg:translate-x-0 lg:shadow-none',
-                    open ? 'lg:block' : 'lg:hidden',
+                    'lg:static lg:z-auto lg:h-full lg:min-h-0 lg:w-auto lg:overflow-hidden lg:translate-x-0 lg:shadow-none',
+                    open ? 'lg:flex' : 'lg:hidden',
                     className,
                 ].join(' ')}
             >
-                <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
                     <p className="tf-eyebrow flex items-center gap-2">
                         <Settings2 aria-hidden="true" size={13} /> Settings
                     </p>
@@ -112,13 +114,44 @@ export function SettingsPanel({ id, open, onClose, label, className = '', childr
                             document.getElementById(`${id}-toggle`)?.focus();
                         }}
                         aria-label="Hide settings panel"
-                        className="tf-tool-btn h-9 w-9 !p-0"
+                        title="Hide settings"
+                        className="tf-icon-btn !h-9 !w-9"
                     >
                         <X aria-hidden="true" size={16} />
                     </button>
                 </div>
-                {children}
+                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">{children}</div>
             </aside>
         </>
+    );
+}
+
+/**
+ * One collapsible settings group. Sections sharing a `name` form an
+ * exclusive accordion (one open at a time), which keeps the whole sidebar
+ * inside the viewport height — no internal scrolling.
+ */
+export function SettingsSection({
+    icon: Icon,
+    title,
+    name,
+    defaultOpen = false,
+    children,
+}: {
+    icon: LucideIcon;
+    title: string;
+    name: string;
+    defaultOpen?: boolean;
+    children: ReactNode;
+}) {
+    return (
+        <details name={name} open={defaultOpen} className="tf-acc shrink-0">
+            <summary>
+                <Icon aria-hidden="true" size={16} className="text-accent-lime" />
+                {title}
+                <ChevronDown aria-hidden="true" size={15} className="tf-acc-chevron" />
+            </summary>
+            <div className="tf-acc-body">{children}</div>
+        </details>
     );
 }

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Gauge, Pause, Play, RotateCcw } from 'lucide-react';
 import { PLAYBACK_SPEED_PRESETS, UsePlaybackResult } from './usePlayback';
 
 export interface PlaybackControlsProps {
@@ -7,12 +7,9 @@ export interface PlaybackControlsProps {
 }
 
 /**
- * Transport controls for algorithm playback: restart, step, play/pause, speed.
- *
- * Markup, classes, and aria labels deliberately mirror the Workspace trace
- * playback so both experiences behave the same for keyboard and screen
- * reader users. The live status region announces the current event message on
- * every step.
+ * Icon transport controls for algorithm playback: restart, step, play/pause,
+ * and a speed dropdown. Labels live in tooltips + aria-labels so the dock
+ * stays one compact row; the live status line announces each step.
  */
 export function PlaybackControls({ playback, className = '' }: PlaybackControlsProps) {
     const {
@@ -35,67 +32,69 @@ export function PlaybackControls({ playback, className = '' }: PlaybackControlsP
 
     return (
         <div className={className}>
-            <p role="status" aria-live="polite" className="mb-3 text-sm leading-6 text-text-secondary">
-                {state.current?.message ?? 'Run an algorithm to load its trace.'}
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1">
                 <button
                     type="button"
                     onClick={reset}
                     disabled={!hasRun}
                     aria-label="Restart traversal"
-                    className="tf-button tf-button-secondary min-h-9 px-3 disabled:opacity-40"
+                    title="Restart"
+                    className="tf-icon-btn"
                 >
-                    <RotateCcw aria-hidden="true" size={14} /> Restart
+                    <RotateCcw aria-hidden="true" size={17} />
                 </button>
                 <button
                     type="button"
                     onClick={stepBack}
                     disabled={isAtStart}
                     aria-label="Previous trace step"
-                    className="tf-button tf-button-secondary min-h-9 px-3 disabled:opacity-40"
+                    title="Previous step"
+                    className="tf-icon-btn"
                 >
-                    <ArrowLeft aria-hidden="true" size={14} /> Previous
+                    <ChevronLeft aria-hidden="true" size={19} />
                 </button>
                 <button
                     type="button"
                     onClick={togglePlay}
                     disabled={!hasRun}
                     aria-label={isPlaying ? 'Pause traversal' : 'Play traversal'}
-                    className="tf-button tf-button-secondary min-h-9 px-3 disabled:opacity-40"
+                    title={isPlaying ? 'Pause' : 'Play'}
+                    className="tf-icon-btn tf-icon-btn-primary"
                 >
                     {isPlaying
-                        ? <><Pause aria-hidden="true" size={14} /> Pause</>
-                        : <><Play aria-hidden="true" size={14} /> Play</>}
+                        ? <Pause aria-hidden="true" size={17} />
+                        : <Play aria-hidden="true" size={17} />}
                 </button>
                 <button
                     type="button"
                     onClick={stepForward}
                     disabled={isAtEnd}
                     aria-label="Next trace step"
-                    className="tf-button tf-button-secondary min-h-9 px-3 disabled:opacity-40"
+                    title="Next step"
+                    className="tf-icon-btn"
                 >
-                    Next <ArrowRight aria-hidden="true" size={14} />
+                    <ChevronRight aria-hidden="true" size={19} />
                 </button>
-                <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
-                    {PLAYBACK_SPEED_PRESETS.map((preset) => (
-                        <button
-                            key={preset.ms}
-                            type="button"
-                            onClick={() => setSpeed(preset.ms)}
-                            aria-pressed={speedMs === preset.ms}
-                            className={`tf-button tf-button-secondary min-h-9 px-2 text-xs ${speedMs === preset.ms
-                                ? 'border-accent-lime text-accent-lime'
-                                : 'text-text-muted'}`}
-                        >
-                            {preset.label}
-                        </button>
-                    ))}
-                </div>
-                <span className="ml-auto font-mono text-xs text-text-muted">
+                <label className="ml-1 flex items-center gap-1 text-text-muted" title="Playback speed">
+                    <Gauge aria-hidden="true" size={15} />
+                    <select
+                        aria-label="Playback speed"
+                        value={speedMs}
+                        onChange={(event) => setSpeed(Number(event.target.value))}
+                        className="tf-select !min-h-9 !w-auto !px-2 !py-1 text-xs"
+                    >
+                        {PLAYBACK_SPEED_PRESETS.map((preset) => (
+                            <option key={preset.ms} value={preset.ms}>{preset.label}</option>
+                        ))}
+                    </select>
+                </label>
+                <span className="ml-auto shrink-0 font-mono text-xs text-text-muted">
                     {state.current?.type ?? 'ready'} · {stepLabel}
                 </span>
             </div>
+            <p role="status" aria-live="polite" className="mt-1.5 truncate text-[13px] leading-5 text-text-secondary" title={state.current?.message ?? undefined}>
+                {state.current?.message ?? 'Press Run to start.'}
+            </p>
         </div>
     );
 }

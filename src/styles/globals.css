@@ -320,3 +320,26 @@
     [aria-label="Canvas controls"] button{ border-color:rgb(255 255 255 / 7%) !important; }
     [aria-label="Canvas controls"] button:hover{ background:rgb(255 255 255 / 7%) !important; }
 }
+
+@layer components {
+    /* --- Icon-first workspace chrome (Canva-style tools, dropdown sidebar) --- */
+    .tf-icon-btn { display:inline-flex; width:2.5rem; height:2.5rem; flex-shrink:0; align-items:center; justify-content:center; border-radius:10px; color:var(--color-text-secondary); transition:background-color 140ms ease,color 140ms ease; }
+    .tf-icon-btn:hover:not(:disabled){ background:rgb(255 255 255 / 7%); color:var(--color-text-primary); }
+    .tf-icon-btn:disabled{ opacity:.35; }
+    .tf-icon-btn[aria-pressed="true"]{ background:rgb(196 255 104 / 15%); color:var(--color-accent-lime); }
+    .tf-icon-btn-primary{ background:var(--color-accent-lime); color:var(--color-main-bg); }
+    .tf-icon-btn-primary:hover:not(:disabled){ background:var(--color-accent-lime-hover); color:var(--color-main-bg); }
+    .tf-field { display:flex; align-items:center; gap:.5rem; font-size:.8125rem; color:var(--color-text-secondary); }
+    .tf-field > span { display:inline-flex; width:5.25rem; flex-shrink:0; align-items:center; gap:.4rem; }
+    .tf-field .tf-select,.tf-field .tf-input{ min-height:2.375rem; padding:.35rem .6rem; }
+    .tf-acc { border:1px solid rgb(255 255 255 / 8%); border-radius:12px; background:rgb(255 255 255 / 2%); }
+    .tf-acc > summary { display:flex; min-height:2.625rem; cursor:pointer; list-style:none; align-items:center; gap:.55rem; padding:.45rem .7rem; font-size:.8125rem; font-weight:600; color:var(--color-text-primary); }
+    .tf-acc > summary::-webkit-details-marker{ display:none; }
+    .tf-acc > summary .tf-acc-chevron{ margin-left:auto; color:var(--color-text-muted); transition:transform 160ms ease; }
+    .tf-acc[open] > summary .tf-acc-chevron{ transform:rotate(180deg); }
+    .tf-acc-body { padding:0 .7rem .75rem; }
+    .tf-settings section + section { margin-top:0; border-top:none; padding-top:0; }
+    .tf-dock { padding:.55rem .75rem; }
+    .tf-trace > summary { display:flex; min-height:2rem; cursor:pointer; list-style:none; align-items:center; gap:.5rem; font-size:.75rem; font-weight:600; letter-spacing:.08em; color:var(--color-text-muted); text-transform:uppercase; }
+    .tf-trace > summary::-webkit-details-marker{ display:none; }
+}
