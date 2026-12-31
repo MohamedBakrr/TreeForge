@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Check, Trash2, X } from 'lucide-react';
 import { GraphEdgeId, GraphModel, GraphNodeId } from '../../../graphs/core/types';
 import { parseWeightInput } from '../../../graphs/weights';
 import { PlaybackState } from '../../../graphs/playback/playback';
@@ -14,6 +14,7 @@ import {
     MarqueeRect,
     SelectionBar,
 } from '../../../visualization/canvasChrome';
+import { placePopover } from '../../../visualization/popoverPlacement';
 import {
     Point,
     Rect,
@@ -120,11 +121,19 @@ export function GraphEditorCanvas({
         kind: 'edge' | 'heuristic';
         id: string;
         title: string;
+        ariaLabel: string;
         value: string;
         error: string | null;
-        x: number;
-        y: number;
+        /** World-space anchor the popover points at; placement is derived
+         *  per render so pan/zoom/resize keep it glued and clamped. */
+        anchor: Point;
+        /** World units to keep clear around the anchor (node radius etc.). */
+        clearance: number;
+        session: number;
     } | null>(null);
+    const weightEditSessionRef = useRef(0);
+    const popoverRef = useRef<HTMLFormElement | null>(null);
+    const popoverInputRef = useRef<HTMLInputElement | null>(null);
     const gestureRef = useRef<Gesture | null>(null);
     const [internalSelection, setInternalSelection] = useState<Set<GraphNodeId>>(() => new Set());
     const [marqueeRect, setMarqueeRect] = useState<Rect | null>(null);
@@ -166,6 +175,30 @@ export function GraphEditorCanvas({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [onDeleteSelected, selection]);
 
+    // Opening the value popover focuses the field with the current value
+    // selected, so typing replaces it. Keyed by session, not by value,
+    // so re-renders while typing never steal the caret back.
+    const weightEditSession = weightEdit?.session;
+    useEffect(() => {
+        if (weightEditSession === undefined) return;
+        popoverInputRef.current?.focus();
+        popoverInputRef.current?.select();
+    }, [weightEditSession]);
+
+    // Clicking anywhere outside the popover cancels the edit (explicit
+    // Save / Enter is the only way to commit). A click on another weight
+    // label still lands afterwards and opens that editor instead.
+    useEffect(() => {
+        if (weightEditSession === undefined) return;
+        const handlePointerDown = (event: globalThis.PointerEvent) => {
+            if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
+                setWeightEdit(null);
+            }
+        };
+        document.addEventListener('pointerdown', handlePointerDown);
+        return () => document.removeEventListener('pointerdown', handlePointerDown);
+    }, [weightEditSession]);
+
     const nodeById = new Map(model.nodes.map((node) => [node.id, node]));
     const directed = model.direction === 'directed';
     const showWeights = true; // Edge weights are always visible/editable in the editor.
@@ -180,11 +213,19 @@ export function GraphEditorCanvas({
 
     const clamp = (value: number, max: number) => Math.min(max - NODE_RADIUS - 6, Math.max(NODE_RADIUS + 6, value));
 
-    const openWeightEdit = (kind: 'edge' | 'heuristic', id: string, title: string, value: string, world: Point) => {
+    const openWeightEdit = (
+        kind: 'edge' | 'heuristic',
+        id: string,
+        title: string,
+        ariaLabel: string,
+        value: string,
+        anchor: Point,
+        clearance: number,
+    ) => {
+        weightEditSessionRef.current += 1;
         setWeightEdit({
-            kind, id, title, value, error: null,
-            x: Math.min(Math.max(world.x * transform.zoom + transform.panX, 8), Math.max(8, size.width - 208)),
-            y: Math.min(Math.max(world.y * transform.zoom + transform.panY, 8), Math.max(8, size.height - 150)),
+            kind, id, title, ariaLabel, value, error: null,
+            anchor, clearance, session: weightEditSessionRef.current,
         });
     };
     const commitWeightEdit = () => {
@@ -361,6 +402,21 @@ export function GraphEditorCanvas({
     const visibleX = -transform.panX / transform.zoom;
     const visibleY = -transform.panY / transform.zoom;
 
+    const weightEditNegative = weightEdit?.kind === 'edge'
+        && weightEdit.value.trim() !== '' && Number(weightEdit.value) < 0;
+    const popoverPlacement = weightEdit
+        ? placePopover({
+            anchor: {
+                x: weightEdit.anchor.x * transform.zoom + transform.panX,
+                y: weightEdit.anchor.y * transform.zoom + transform.panY,
+            },
+            clearance: weightEdit.clearance * transform.zoom,
+            container: size,
+            // Estimated rendered height; the note row adds a line or two.
+            popover: { width: 192, height: weightEdit.error || weightEditNegative ? 168 : 132 },
+        })
+        : null;
+
     return (
         <div ref={containerRef} className="relative h-full w-full overflow-hidden">
             <DotBackground transform={transform} />
@@ -483,7 +539,7 @@ export function GraphEditorCanvas({
                                 onDoubleClick={(event) => {
                                     event.stopPropagation();
                                     onEdgeActivate(edge.id);
-                                    openWeightEdit('edge', edge.id, `Weight ${source.label} ${directed ? '→' : '—'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 });
+                                    openWeightEdit('edge', edge.id, `Weight · ${source.label} ${directed ? '→' : '—'} ${target.label}`, `Weight of edge ${source.label} ${directed ? 'to' : 'and'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 }, 14);
                                 }}
                             >
                                 <title>{`Edge ${source.label} ${directed ? '→' : '—'} ${target.label}, weight ${edge.weight}`}</title>
@@ -517,7 +573,7 @@ export function GraphEditorCanvas({
                                     onClick={(event) => {
                                         event.stopPropagation();
                                         onEdgeActivate(edge.id);
-                                        openWeightEdit('edge', edge.id, `Weight ${source.label} ${directed ? '→' : '—'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 });
+                                        openWeightEdit('edge', edge.id, `Weight · ${source.label} ${directed ? '→' : '—'} ${target.label}`, `Weight of edge ${source.label} ${directed ? 'to' : 'and'} ${target.label}`, String(edge.weight), { x: (source.x + target.x) / 2, y: (source.y + target.y) / 2 }, 14);
                                     }}
                                 >
                                     <title>{`Edit weight of ${source.label} ${directed ? '→' : '—'} ${target.label}`}</title>
@@ -553,7 +609,7 @@ export function GraphEditorCanvas({
                             onDoubleClick={(event) => {
                                 event.stopPropagation();
                                 selectNode(node.id, false);
-                                openWeightEdit('heuristic', node.id, `h(${node.label}) for A*`, node.heuristic === undefined ? '' : String(node.heuristic), { x: node.x, y: node.y });
+                                openWeightEdit('heuristic', node.id, `h(n) · ${node.label}`, `Heuristic h(n) of node ${node.label} for A*`, node.heuristic === undefined ? '' : String(node.heuristic), { x: node.x, y: node.y }, NODE_RADIUS + 6);
                             }}
                             style={{
                                 cursor: panGestureActive || tool === 'move'
@@ -693,34 +749,56 @@ export function GraphEditorCanvas({
 
                 {marqueeRect && <MarqueeRect rect={marqueeRect} />}
             </svg>
-            {weightEdit && (
+            {weightEdit && popoverPlacement && (
                 <form
-                    className="absolute z-20 w-48 rounded-xl border border-white/15 bg-[#10150f]/95 p-3 shadow-xl backdrop-blur"
-                    style={{ left: weightEdit.x, top: weightEdit.y }}
+                    ref={popoverRef}
+                    data-testid="value-popover"
+                    data-side={popoverPlacement.side}
+                    className="tf-value-popover absolute z-20"
+                    style={{ left: popoverPlacement.left, top: popoverPlacement.top, width: popoverPlacement.width }}
                     onSubmit={(event) => { event.preventDefault(); commitWeightEdit(); }}
                     onPointerDown={(event) => event.stopPropagation()}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                            event.stopPropagation();
+                            setWeightEdit(null);
+                        }
+                    }}
                 >
-                    <label className="tf-eyebrow block" htmlFor="tf-weight-edit">{weightEdit.title}</label>
+                    <label className="tf-value-popover-title" htmlFor="tf-weight-edit">{weightEdit.title}</label>
                     <input
+                        ref={popoverInputRef}
                         id="tf-weight-edit"
-                        aria-label={weightEdit.title}
-                        className="tf-input mt-2 w-full"
-                        type="number"
-                        step="any"
-                        min={weightEdit.kind === 'heuristic' ? 0 : undefined}
-                        autoFocus
+                        aria-label={weightEdit.ariaLabel}
+                        aria-invalid={weightEdit.error ? true : undefined}
+                        aria-describedby={weightEdit.error ? 'tf-weight-edit-error' : weightEditNegative ? 'tf-weight-edit-warning' : undefined}
+                        className="tf-value-popover-input"
+                        // Text + decimal keypad: number inputs cannot select
+                        // their value, and the spinner is hidden anyway.
+                        // parseWeightInput validates on save.
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        spellCheck={false}
                         value={weightEdit.value}
-                        placeholder={weightEdit.kind === 'heuristic' ? 'h(n), empty clears' : 'weight'}
+                        placeholder={weightEdit.kind === 'heuristic' ? 'h(n) · empty clears' : 'weight'}
                         onChange={(event) => setWeightEdit({ ...weightEdit, value: event.target.value, error: null })}
-                        onKeyDown={(event) => { if (event.key === 'Escape') setWeightEdit(null); }}
                     />
-                    {weightEdit.error && <p role="alert" className="mt-1 text-xs text-error">{weightEdit.error}</p>}
-                    {weightEdit.kind === 'edge' && Number(weightEdit.value) < 0 && (
-                        <p className="mt-1 text-xs text-warning">Negative: UCS, Dijkstra and A* will refuse it.</p>
+                    {weightEdit.error && (
+                        <p id="tf-weight-edit-error" role="alert" className="tf-value-popover-note text-error">{weightEdit.error}</p>
                     )}
-                    <div className="mt-2 flex gap-1">
-                        <button type="submit" className="tf-button tf-button-primary min-h-9 flex-1 text-sm">Save</button>
-                        <button type="button" className="tf-button tf-button-secondary min-h-9 flex-1 text-sm" onClick={() => setWeightEdit(null)}>Cancel</button>
+                    {weightEditNegative && !weightEdit.error && (
+                        <p id="tf-weight-edit-warning" className="tf-value-popover-note text-warning">
+                            Negative — UCS, Dijkstra and A* refuse it.
+                        </p>
+                    )}
+                    <div className="tf-value-popover-actions">
+                        <button type="button" className="tf-value-popover-btn tf-value-popover-btn-ghost" onClick={() => setWeightEdit(null)}>
+                            <X aria-hidden="true" size={14} /> Cancel
+                        </button>
+                        <button type="submit" className="tf-value-popover-btn tf-value-popover-btn-primary">
+                            <Check aria-hidden="true" size={14} /> Save
+                        </button>
                     </div>
                 </form>
             )}

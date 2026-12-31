@@ -561,12 +561,12 @@ export function GraphWorkspacePage() {
                                             Double-click a node to set it, use the Editor list, or:
                                         </p>
                                         <div className="flex flex-wrap gap-1.5">
-                                            <button type="button" className="tf-button tf-button-secondary min-h-9 flex-1 px-2 text-xs" onClick={() => { editCustomModel(fillMissingHeuristics(customModel, 0)); setEditorNotice('Missing h(n) filled with 0 — A* now behaves like UCS there.'); }}>
+                                            <button type="button" className="tf-button tf-button-secondary min-h-9 flex-[1_1_8.5rem] whitespace-nowrap px-2 text-xs" onClick={() => { editCustomModel(fillMissingHeuristics(customModel, 0)); setEditorNotice('Missing h(n) filled with 0 — A* now behaves like UCS there.'); }}>
                                                 Fill missing with 0
                                             </button>
                                             <button
                                                 type="button"
-                                                className="tf-button tf-button-secondary min-h-9 flex-1 px-2 text-xs disabled:opacity-50"
+                                                className="tf-button tf-button-secondary min-h-9 flex-[1_1_8.5rem] whitespace-nowrap px-2 text-xs disabled:opacity-50"
                                                 disabled={!effectiveCustomGoalId}
                                                 title={effectiveCustomGoalId ? 'h(n) = straight-line distance to the goal, scaled to edge weights' : 'Pick a goal first'}
                                                 onClick={() => { if (effectiveCustomGoalId) { editCustomModel(euclideanHeuristics(customModel, effectiveCustomGoalId)); setEditorNotice('h(n) computed from straight-line distance to the goal, scaled to your edge weights.'); } }}
