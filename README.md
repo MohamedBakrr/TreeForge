@@ -260,7 +260,7 @@ The app is deployed as a Vite single-page application on Vercel at [tree-forge.v
 SEO includes:
 
 - Page-specific document titles and descriptions.
-- Canonical URLs, Open Graph fields (including a 1200×630 `og:image`), and large-image Twitter card metadata.
+- Canonical URLs, Open Graph fields (including a generated 1200×630 `og:image` at `/api/og`), and large-image Twitter card metadata.
 - `WebApplication` JSON-LD on the landing document.
 - `public/robots.txt` and a sitemap of public learning routes.
 - Self-canonical, indexable interactive workspace routes included in the sitemap.

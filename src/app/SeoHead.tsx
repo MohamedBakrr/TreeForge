@@ -30,11 +30,11 @@ export function SeoHead({ title, description, path, noIndex = false }: SeoHeadPr
         setMeta('property', 'og:title', title);
         setMeta('property', 'og:description', description);
         setMeta('property', 'og:url', canonicalUrl);
-        setMeta('property', 'og:image', `${siteUrl}/og-image.png`);
+        setMeta('property', 'og:image', `${siteUrl}/api/og`);
         setMeta('name', 'twitter:card', 'summary_large_image');
         setMeta('name', 'twitter:title', title);
         setMeta('name', 'twitter:description', description);
-        setMeta('name', 'twitter:image', `${siteUrl}/og-image.png`);
+        setMeta('name', 'twitter:image', `${siteUrl}/api/og`);
 
         let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
         if (!canonical) {
