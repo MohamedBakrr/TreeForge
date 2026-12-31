@@ -46,6 +46,7 @@ function nodeStatus(container: HTMLElement, label: string): string | null {
 }
 
 beforeEach(() => {
+    window.localStorage.clear();
     vi.useFakeTimers();
 });
 
@@ -214,8 +215,13 @@ describe('GraphWorkspacePage', () => {
         expect(screen.getByRole('heading', { name: /BFS spanning tree/ })).toBeTruthy();
         expect(container.querySelector('svg[aria-label^="Converted BFS tree"]')).toBeTruthy();
         expect(container.querySelector('g[data-tree-node="A"][data-root="true"]')).toBeTruthy();
-        expect(screen.getByText('Tree edges')).toBeTruthy();
-        expect(screen.getByText('Non-tree edges')).toBeTruthy();
+        // The summary lives in the right output sidebar (auto-opened by
+        // converting), not under the canvas.
+        const output = screen.getByRole('complementary', { name: 'Graph output and trace' });
+        expect(output.textContent).toContain('Tree edges');
+        expect(output.textContent).toContain('Non-tree edges');
+        expect(screen.getByText('solid tree edge · dashed non-tree')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Back to graph' })).toBeTruthy();
         // The diamond leaves at least one classified non-tree edge listed.
         expect(screen.getByLabelText('Non-tree edges')).toBeTruthy();
 

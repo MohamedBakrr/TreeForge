@@ -1,5 +1,7 @@
-import { ChevronDown, PanelLeftClose, Settings2, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, PanelLeftClose, RotateCcw, Settings2, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { PanelResizeHandle } from './PanelResizeHandle';
+import type { PanelResizeConfig } from './panelResize';
 import { isMobileViewport } from './settingsPanelUtils';
 
 /**
@@ -12,7 +14,9 @@ import { isMobileViewport } from './settingsPanelUtils';
  *   button, and Escape to close. It starts closed so the canvas leads.
  *
  * The toggle button (`SettingsPanelToggle`) lives in the canvas toolbar and
- * stays reachable whether the panel is open or not.
+ * stays reachable whether the panel is open or not. On desktop the panel
+ * edge carries a drag handle (`resize`) to widen/narrow the column; the
+ * width persists via `useResizablePanel`. Mobile drawers are not resized.
  */
 
 export function SettingsPanelToggle({
@@ -50,10 +54,12 @@ export interface SettingsPanelProps {
     label: string;
     /** Extra classes for the desktop column (borders, padding, scrolling). */
     className?: string;
+    /** Desktop drag-to-resize config; omit for a fixed-width panel. */
+    resize?: PanelResizeConfig;
     children: ReactNode;
 }
 
-export function SettingsPanel({ id, open, onClose, label, className = '', children }: SettingsPanelProps) {
+export function SettingsPanel({ id, open, onClose, label, className = '', resize, children }: SettingsPanelProps) {
     const closeButtonRef = useRef<HTMLButtonElement>(null);
     const wasOpenRef = useRef(open);
 
@@ -92,20 +98,34 @@ export function SettingsPanel({ id, open, onClose, label, className = '', childr
                 id={id}
                 aria-label={label}
                 aria-hidden={!open}
+                inert={!open}
                 className={[
                     // Mobile drawer.
                     'fixed inset-y-0 left-0 z-50 flex w-[min(88vw,340px)] flex-col overflow-hidden shadow-[0_24px_60px_rgb(0_0_0/55%)] transition-[transform,visibility] duration-200',
                     open ? 'visible translate-x-0' : 'invisible -translate-x-full',
                     // Desktop sidebar column; hidden removes it from the grid.
-                    'lg:static lg:z-auto lg:h-full lg:min-h-0 lg:w-auto lg:overflow-hidden lg:translate-x-0 lg:shadow-none',
+                    'lg:relative lg:z-auto lg:h-full lg:min-h-0 lg:w-auto lg:min-w-0 lg:overflow-visible lg:translate-x-0 lg:shadow-none',
                     open ? 'lg:flex' : 'lg:hidden',
                     className,
                 ].join(' ')}
             >
-                <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
-                    <p className="tf-eyebrow flex items-center gap-2">
-                        <Settings2 aria-hidden="true" size={13} /> Settings
+                <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+                    <p className="tf-eyebrow flex min-w-0 items-center gap-2">
+                        <Settings2 aria-hidden="true" size={13} className="shrink-0" />
+                        <span className="truncate">Settings</span>
                     </p>
+                    <span className="flex shrink-0 items-center gap-1">
+                    {resize && resize.width !== resize.defaultWidth && (
+                        <button
+                            type="button"
+                            onClick={resize.onReset}
+                            aria-label="Reset settings panel width"
+                            title="Reset panel width"
+                            className="tf-icon-btn !h-9 !w-9 max-lg:hidden"
+                        >
+                            <RotateCcw aria-hidden="true" size={15} />
+                        </button>
+                    )}
                     <button
                         ref={closeButtonRef}
                         type="button"
@@ -119,8 +139,14 @@ export function SettingsPanel({ id, open, onClose, label, className = '', childr
                     >
                         <X aria-hidden="true" size={16} />
                     </button>
+                    </span>
                 </div>
-                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">{children}</div>
+                {/* Scroll only when the viewport is too short for the
+                    accordion + actions, so nothing is ever clipped. */}
+                <div className="tf-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto pr-0.5">{children}</div>
+                {resize && open && (
+                    <PanelResizeHandle side="left" label="Resize settings panel" resize={resize} />
+                )}
             </aside>
         </>
     );
@@ -147,8 +173,8 @@ export function SettingsSection({
     return (
         <details name={name} open={defaultOpen} className="tf-acc shrink-0">
             <summary>
-                <Icon aria-hidden="true" size={16} className="text-accent-lime" />
-                {title}
+                <Icon aria-hidden="true" size={16} className="shrink-0 text-accent-lime" />
+                <span className="min-w-0 truncate">{title}</span>
                 <ChevronDown aria-hidden="true" size={15} className="tf-acc-chevron" />
             </summary>
             <div className="tf-acc-body">{children}</div>

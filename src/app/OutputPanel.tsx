@@ -11,6 +11,8 @@ import {
     X,
 } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { PanelResizeHandle } from './PanelResizeHandle';
+import type { PanelResizeConfig } from './panelResize';
 import { isMobileViewport } from './settingsPanelUtils';
 
 /**
@@ -26,16 +28,10 @@ import { isMobileViewport } from './settingsPanelUtils';
  *
  * The panel starts closed and auto-opens when a run starts; the toggle
  * (`OutputPanelToggle`) floats at the canvas's top-right corner and stays
- * reachable either way.
+ * reachable either way. On desktop its left edge carries a drag handle
+ * (`resize`) to widen/narrow the column; the width persists via
+ * `useResizablePanel`. Mobile drawers are not resized.
  */
-
-/** Grid columns for [settings?] canvas [output?] at desktop widths. */
-export function workspaceGridClass(settingsOpen: boolean, outputOpen: boolean): string {
-    if (settingsOpen && outputOpen) return 'lg:grid-cols-[300px_minmax(0,1fr)_340px]';
-    if (settingsOpen) return 'lg:grid-cols-[300px_minmax(0,1fr)]';
-    if (outputOpen) return 'lg:grid-cols-[minmax(0,1fr)_340px]';
-    return 'lg:grid-cols-[minmax(0,1fr)]';
-}
 
 export function OutputPanelToggle({
     open,
@@ -81,6 +77,8 @@ export interface OutputPanelProps {
     title?: string;
     /** Small mono readout in the header, e.g. the step counter. */
     meta?: string;
+    /** Desktop drag-to-resize config; omit for a fixed-width panel. */
+    resize?: PanelResizeConfig;
     children: ReactNode;
 }
 
@@ -91,6 +89,7 @@ export function OutputPanel({
     label,
     title = 'Output & trace',
     meta,
+    resize,
     children,
 }: OutputPanelProps) {
     const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -137,17 +136,29 @@ export function OutputPanel({
                     'tf-output fixed inset-y-0 right-0 z-50 flex w-[min(88vw,360px)] flex-col overflow-hidden border-l border-white/10 p-3 shadow-[0_24px_60px_rgb(0_0_0/55%)] transition-[transform,visibility] duration-200',
                     open ? 'visible translate-x-0' : 'invisible translate-x-full',
                     // Desktop sidebar column; hidden removes it from the grid.
-                    'lg:static lg:z-auto lg:h-full lg:min-h-0 lg:w-auto lg:translate-x-0 lg:shadow-none',
+                    'lg:relative lg:z-auto lg:h-full lg:min-h-0 lg:w-auto lg:min-w-0 lg:overflow-visible lg:translate-x-0 lg:shadow-none',
                     open ? 'lg:flex' : 'lg:hidden',
                 ].join(' ')}
             >
-                <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
-                    <h2 className="tf-eyebrow flex items-center gap-2">
-                        <ListTree aria-hidden="true" size={13} /> {title}
+                <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+                    <h2 className="tf-eyebrow flex min-w-0 items-center gap-2">
+                        <ListTree aria-hidden="true" size={13} className="shrink-0" />
+                        <span className="truncate">{title}</span>
                     </h2>
-                    <span className="flex items-center gap-1">
+                    <span className="flex shrink-0 items-center gap-1">
                         {meta && (
-                            <span className="font-mono text-[11px] text-text-muted">{meta}</span>
+                            <span className="whitespace-nowrap font-mono text-[11px] text-text-muted">{meta}</span>
+                        )}
+                        {resize && resize.width !== resize.defaultWidth && (
+                            <button
+                                type="button"
+                                onClick={resize.onReset}
+                                aria-label="Reset output panel width"
+                                title="Reset panel width"
+                                className="tf-icon-btn !h-9 !w-9 max-lg:hidden"
+                            >
+                                <RotateCcw aria-hidden="true" size={15} />
+                            </button>
                         )}
                         <button
                             ref={closeButtonRef}
@@ -164,7 +175,10 @@ export function OutputPanel({
                         </button>
                     </span>
                 </div>
-                <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+                {resize && open && (
+                    <PanelResizeHandle side="right" label="Resize output panel" resize={resize} />
+                )}
             </aside>
         </>
     );
@@ -258,7 +272,7 @@ export function TraceList({
                                 {item.type}
                             </span>
                         )}
-                        <span className="min-w-0 flex-1">{item.message}</span>
+                        <span className="min-w-0 flex-1 wrap-break-word">{item.message}</span>
                     </li>
                 );
             })}
@@ -368,11 +382,11 @@ export function TracePlaybackControls({
                         ))}
                     </select>
                 </label>
-                <span className="ml-auto shrink-0 font-mono text-xs text-text-muted">
+                <span className="ml-auto max-w-full truncate font-mono text-xs text-text-muted" title={status}>
                     {status ? `${status} · ` : ''}{hasRun ? `${index + 1} / ${length}` : 'No run'}
                 </span>
             </div>
-            <p role="status" aria-live="polite" className="mt-1.5 text-[13px] leading-5 text-text-secondary">
+            <p role="status" aria-live="polite" className="mt-1.5 wrap-break-word text-[13px] leading-5 text-text-secondary">
                 {message || 'Press Run to start.'}
             </p>
         </div>

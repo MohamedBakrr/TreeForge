@@ -58,8 +58,8 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
 
     return (
         <svg
-            viewBox={`0 0 ${width} ${height}`}
-            className="h-full w-full"
+            viewBox={`-20 -20 ${width + 40} ${height + 40}`}
+            className="block h-full w-full"
             preserveAspectRatio="xMidYMid meet"
             role="img"
             aria-label={`Converted ${conversion.method.toUpperCase()} tree with ${conversion.roots.length} root${conversion.roots.length === 1 ? '' : 's'}`}
@@ -77,8 +77,10 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
                 const bow = Math.min(56, length * 0.22);
                 const controlX = midX + (-dy / length) * bow;
                 const controlY = midY + (dx / length) * bow;
-                const labelX = (from.x + 2 * controlX + to.x) / 4;
-                const labelY = (from.y + 2 * controlY + to.y) / 4;
+                // Sit the label just outside the curve's midpoint, along
+                // the bow direction, so it clears nodes and other edges.
+                const labelX = (from.x + 2 * controlX + to.x) / 4 + (-dy / length) * 11;
+                const labelY = (from.y + 2 * controlY + to.y) / 4 + (dx / length) * 11;
                 return (
                     <g key={`non-tree-${edge.edgeId}`} data-non-tree-edge={edge.kind}>
                         <title>
@@ -94,11 +96,17 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
                         />
                         <text
                             x={labelX}
-                            y={labelY - 4}
-                            fill="#b79cff"
+                            y={labelY}
+                            fill="#cdb4ff"
                             fontFamily="ui-monospace, monospace"
                             fontSize="10"
+                            fontWeight="600"
                             textAnchor="middle"
+                            dominantBaseline="middle"
+                            paintOrder="stroke"
+                            stroke="#0a0e0b"
+                            strokeWidth="4"
+                            strokeLinejoin="round"
                         >
                             {`${formatMetric(edge.weight)} · ${edge.kind}`}
                         </text>
@@ -110,6 +118,13 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
                 const from = positions.get(edge.parentId);
                 const to = positions.get(edge.childId);
                 if (!from || !to) return null;
+                const dx = to.x - from.x;
+                const dy = to.y - from.y;
+                const length = Math.hypot(dx, dy) || 1;
+                // Offset perpendicular to the edge so the weight never
+                // sits on the line or under a node.
+                const labelX = (from.x + to.x) / 2 + (-dy / length) * 11;
+                const labelY = (from.y + to.y) / 2 + (dx / length) * 11;
                 return (
                     <g key={`tree-${edge.edgeId}`}>
                         <line
@@ -122,11 +137,18 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
                             strokeWidth="2"
                         />
                         <text
-                            x={(from.x + to.x) / 2 + 8}
-                            y={(from.y + to.y) / 2}
-                            fill="#8b9484"
+                            x={labelX}
+                            y={labelY}
+                            fill="#a8b39d"
                             fontFamily="ui-monospace, monospace"
                             fontSize="10"
+                            fontWeight="600"
+                            textAnchor="middle"
+                            dominantBaseline="middle"
+                            paintOrder="stroke"
+                            stroke="#0a0e0b"
+                            strokeWidth="4"
+                            strokeLinejoin="round"
                         >
                             {formatMetric(edge.weight)}
                         </text>
@@ -153,6 +175,10 @@ export function GraphTreeCanvas({ conversion, labels, showNonTreeEdges }: GraphT
                                 fontSize="9"
                                 letterSpacing="2"
                                 textAnchor="middle"
+                                paintOrder="stroke"
+                                stroke="#0a0e0b"
+                                strokeWidth="3"
+                                strokeLinejoin="round"
                             >
                                 ROOT
                             </text>

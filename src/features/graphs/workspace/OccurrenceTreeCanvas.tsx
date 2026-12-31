@@ -125,6 +125,10 @@ export function OccurrenceTreeCanvas({ tree, labels, state }: OccurrenceTreeCanv
                             fontFamily="ui-monospace, monospace"
                             fontSize="10"
                             textAnchor="middle"
+                            paintOrder="stroke"
+                            stroke="#0a0e0b"
+                            strokeWidth="3"
+                            strokeLinejoin="round"
                         >
                             {metricParts.join(' ')}
                         </text>

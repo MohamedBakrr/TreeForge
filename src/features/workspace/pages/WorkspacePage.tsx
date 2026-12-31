@@ -4,7 +4,8 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
 import { RepositoryLink } from '../../../app/RepositoryLink';
 import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
-import { OutputPanel, OutputPanelToggle, OutputSection, TraceList, TracePlaybackControls, workspaceGridClass } from '../../../app/OutputPanel';
+import { OutputPanel, OutputPanelToggle, OutputSection, TraceList, TracePlaybackControls } from '../../../app/OutputPanel';
+import { OUTPUT_PANEL_WIDTH, SETTINGS_PANEL_WIDTH, useResizablePanel, workspaceGridStyle } from '../../../app/panelResize';
 import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
 import { AVLEngine } from '../../../trees/avl/engine';
 import { BSTEngine } from '../../../trees/bst/engine';
@@ -67,6 +68,8 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
     const [persistenceError, setPersistenceError] = useState<string | null>(initialWorkspace.error);
     const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
     const [outputOpen, setOutputOpen] = useState(false);
+    const settingsPanel = useResizablePanel(SETTINGS_PANEL_WIDTH);
+    const outputPanel = useResizablePanel(OUTPUT_PANEL_WIDTH);
 
     // The output sidebar auto-opens on every run; on mobile it is a drawer,
     // so it replaces the settings drawer instead of stacking over it.
@@ -381,7 +384,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     <h1 className="truncate text-sm font-medium tracking-tight sm:text-base">
                         {treeType === 'bst' ? 'BST workspace' : 'AVL workspace'}
                     </h1>
-                    <span className="border-l border-border-main pl-3 font-mono text-xs uppercase text-text-muted">{treeType}</span>
+                    <span className="hidden shrink-0 border-l border-border-main pl-3 font-mono text-xs uppercase text-text-muted sm:inline">{treeType}</span>
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-3 sm:gap-5">
                     <Link to="/learn" aria-label="Learn" title="Learn" className="tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
@@ -392,7 +395,10 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
             </header>
 
             <main
-                className={`tf-workspace-grid ${workspaceGridClass(settingsOpen, outputOpen)}`}
+                className="tf-workspace-grid"
+                data-settings-open={settingsOpen}
+                data-output-open={outputOpen}
+                style={workspaceGridStyle(settingsPanel.width, outputPanel.width)}
             >
                 <SettingsPanel
                     id="tree-workspace-settings"
@@ -400,6 +406,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     onClose={() => setSettingsOpen(false)}
                     label="Tree workspace settings"
                     className="tf-settings border-r border-white/10 p-3"
+                    resize={settingsPanel.resize}
                 >
                     <p className="flex shrink-0 items-center gap-2 px-1 font-mono text-[11px] text-text-muted">
                         {nodes.size} nodes · {treeDepth} levels
@@ -579,7 +586,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                 onToggle={toggleSettings}
                                 panelId="tree-workspace-settings"
                             />
-                            <h2 className="text-sm font-medium">{treeType === 'avl' ? 'AVL' : 'BST'}</h2>
+                            <h2 className="truncate text-sm font-medium">{treeType === 'avl' ? 'AVL' : 'BST'}</h2>
                         </div>
                         <span className="hidden min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] text-text-muted lg:block">
                             {traversalOrder === 'inorder'
@@ -617,7 +624,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                 <button
                                     type="button"
                                     onClick={() => setSettingsOpen(true)}
-                                    className="tf-float tf-tool-btn absolute left-3 top-20 z-20 text-xs"
+                                    className="tf-float tf-tool-btn absolute left-3 top-20 z-20 max-w-[calc(100%-1.5rem)] truncate text-xs"
                                 >
                                     Node {selectedNode.value}
                                 </button>
@@ -633,6 +640,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     onClose={() => setOutputOpen(false)}
                     label="Tree output and trace"
                     meta={activeTrace.length ? `${currentStepIndex + 1} / ${activeTrace.length}` : 'No run'}
+                    resize={outputPanel.resize}
                 >
                     <TracePlaybackControls
                         index={currentStepIndex}
