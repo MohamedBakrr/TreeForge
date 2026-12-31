@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
 import { RepositoryLink } from '../../../app/RepositoryLink';
+import { graphLessonList } from '../../graphs/lessons/graphLessons';
 
 const treeNodes = [
     { value: 50, x: 340, y: 78, root: true },
@@ -45,7 +46,7 @@ export function LandingPage() {
         <div className="min-h-screen bg-main-bg text-text-primary">
             <SeoHead
                 title="TreeForge | Learn Tree Data Structures Visually"
-                description="Learn binary search trees and AVL trees by building them, tracing operations, and exploring interactive visualizations."
+                description="Learn trees, graph search, and game trees visually: build BST and AVL trees, then trace DFS, BFS, Dijkstra, A*, minimax, and alpha-beta step by step."
                 path="/"
             />
             <header className="mx-auto max-w-[1360px] px-[var(--page-gutter)]">
@@ -86,7 +87,7 @@ export function LandingPage() {
                         </h1>
 
                         <p className="mt-7 max-w-[34rem] text-base leading-7 text-text-secondary md:text-lg md:leading-8">
-                            Explore tree structures by building them, tracing their decisions, and seeing how each operation changes the whole.
+                            Explore trees, graph search, and game trees by building them, tracing their decisions, and seeing how each operation changes the whole.
                         </p>
 
                         <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -231,12 +232,45 @@ export function LandingPage() {
                         ))}
                     </div>
                 </section>
+
+                <section aria-labelledby="graph-chapters-title" className="border-t border-border-main bg-[#0c0e0d]">
+                    <div className="mx-auto max-w-[1360px] px-[var(--page-gutter)] py-16 md:py-20">
+                        <div className="flex flex-col gap-5 border-b border-border-main pb-6 sm:flex-row sm:items-end sm:justify-between">
+                            <div>
+                                <p className="tf-eyebrow text-accent-lime">GRAPH & GAME-TREE CHAPTERS / 07</p>
+                                <h2 id="graph-chapters-title" className="mt-3 text-4xl tracking-[-0.055em] md:text-5xl">Then follow the search.</h2>
+                            </div>
+                            <Link to="/workspace/graphs" className="tf-button tf-button-secondary px-5">
+                                Open graph workspace <ArrowRight aria-hidden="true" size={15} />
+                            </Link>
+                        </div>
+
+                        <ol>
+                            {graphLessonList.map((lesson, index) => (
+                                <li key={lesson.id} className="border-b border-border-main">
+                                    <Link
+                                        to={`/learn/graphs/${lesson.id}`}
+                                        className="group grid gap-2 py-5 sm:grid-cols-[2.5rem_1fr_1fr_auto] sm:items-center sm:gap-6"
+                                    >
+                                        <span className="font-mono text-xs text-text-muted">{String(index + 5).padStart(2, '0')}</span>
+                                        <span className="text-lg font-medium text-text-primary transition-colors group-hover:text-accent-lime">{lesson.title}</span>
+                                        <span className="max-w-md text-sm leading-5 text-text-muted">{lesson.subtitle}</span>
+                                        <span className="inline-flex items-center gap-3 text-xs text-text-muted sm:justify-self-end">
+                                            <span className="hidden font-mono sm:inline">{lesson.family === 'search' ? 'SEARCH' : 'GAME TREES'}</span>
+                                            <ArrowRight aria-hidden="true" size={16} className="transition-transform group-hover:translate-x-1 group-hover:text-accent-lime" />
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
+                </section>
             </main>
 
             <footer className="border-t border-border-main">
                 <div className="mx-auto flex max-w-[1360px] flex-col gap-3 px-[var(--page-gutter)] py-6 text-xs text-text-muted sm:flex-row sm:items-center sm:justify-between">
                     <span className="font-semibold tracking-[0.18em] text-text-secondary">TREEFORGE</span>
-                    <span>A hands-on guide to tree data structures.</span>
+                    <span>A hands-on guide to trees, graph search, and game trees.</span>
                     <Link to="/learn" className="transition-colors hover:text-text-primary">Learning guide</Link>
                 </div>
             </footer>

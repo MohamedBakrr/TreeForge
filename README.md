@@ -1,13 +1,13 @@
 <h1><img src="./public/treeforge.svg" alt="" width="40" align="center" /> TreeForge</h1>
 
-> An interactive visual lab for understanding tree data structures, their invariants, and the algorithms that operate on them.
+> An interactive visual lab for understanding trees, graph search, and game trees — their invariants, and the algorithms that operate on them.
 
 [![Live app](https://img.shields.io/badge/live-tree--forge.vercel.app-C4FF68?style=flat&labelColor=080909)](https://tree-forge.vercel.app)
 [![Source](https://img.shields.io/badge/source-GitHub-171918?logo=github)](https://github.com/MohamedBakrr/treeforge)
 [![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-TreeForge pairs concise lessons with an interactive workspace. Learn a tree's rules, build real search trees, and follow traversals one operation at a time.
+TreeForge pairs concise lessons with interactive workspaces. Learn a tree's rules, build real search trees, follow traversals one operation at a time, then trace graph-search and game-tree algorithms (DFS, BFS, uniform-cost search, Dijkstra, A*, minimax, alpha-beta) on built-in examples.
 
 **Live application:** [tree-forge.vercel.app](https://tree-forge.vercel.app)  
 **Source repository:** [github.com/MohamedBakrr/treeforge](https://github.com/MohamedBakrr/treeforge)
@@ -33,7 +33,8 @@ TreeForge pairs concise lessons with an interactive workspace. Learn a tree's ru
 
 ## What you can do
 
-- Study four structures: general trees, binary trees, binary search trees (BSTs), and AVL trees.
+- Study four tree structures: general trees, binary trees, binary search trees (BSTs), and AVL trees.
+- Study seven graph and game-tree algorithms: DFS, BFS, uniform-cost search, Dijkstra, A*, minimax, and alpha-beta pruning, each with a lesson and a step-through workspace run.
 - Insert, edit, and delete values in the BST and AVL workspaces.
 - Reset a workspace to an empty tree.
 - Run inorder, preorder, postorder, or level-order traversal with animated progress, explanatory events, and the final value sequence.
@@ -53,9 +54,23 @@ TreeForge pairs concise lessons with an interactive workspace. Learn a tree's ru
 
 The general-tree and binary-tree pages are learning chapters backed by engine classes. The interactive editing workspace is currently available for BST and AVL.
 
+### Graph and game-tree chapters
+
+| Algorithm | Core idea | Lesson |
+| --- | --- | --- |
+| Depth-first search | Dive down one branch with a LIFO stack, then backtrack. | [`/learn/graphs/dfs`](https://tree-forge.vercel.app/learn/graphs/dfs) |
+| Breadth-first search | Flood the frontier level by level with a FIFO queue. | [`/learn/graphs/bfs`](https://tree-forge.vercel.app/learn/graphs/bfs) |
+| Uniform-cost search | Grow the cheapest known route outward. | [`/learn/graphs/ucs`](https://tree-forge.vercel.app/learn/graphs/ucs) |
+| Dijkstra's algorithm | Settle every reachable distance once. | [`/learn/graphs/dijkstra`](https://tree-forge.vercel.app/learn/graphs/dijkstra) |
+| A* search | Rank the frontier by cost so far plus a heuristic estimate. | [`/learn/graphs/astar`](https://tree-forge.vercel.app/learn/graphs/astar) |
+| Minimax | Evaluate a game tree assuming optimal play from both sides. | [`/learn/graphs/minimax`](https://tree-forge.vercel.app/learn/graphs/minimax) |
+| Alpha-beta pruning | Skip branches that cannot change any decision above them. | [`/learn/graphs/alpha-beta`](https://tree-forge.vercel.app/learn/graphs/alpha-beta) |
+
+Every chapter runs the same built-in example in the [graph workspace](https://tree-forge.vercel.app/workspace/graphs), with step-by-step playback of the frontier, path costs, and pruned branches.
+
 ## Interactive workspace
 
-Open the [BST workspace](https://tree-forge.vercel.app/workspace/bst) or [AVL workspace](https://tree-forge.vercel.app/workspace/avl).
+Open the [BST workspace](https://tree-forge.vercel.app/workspace/bst), [AVL workspace](https://tree-forge.vercel.app/workspace/avl), or [graph workspace](https://tree-forge.vercel.app/workspace/graphs).
 
 ### Edit the structure
 
@@ -99,6 +114,14 @@ For a BST, inorder traversal yields values in ascending order. That property doe
 | `/learn/avl` | AVL chapter | Index |
 | `/workspace/bst` | Interactive BST editor | Index |
 | `/workspace/avl` | Interactive AVL editor | Index |
+| `/learn/graphs/dfs` | Depth-first search chapter | Index |
+| `/learn/graphs/bfs` | Breadth-first search chapter | Index |
+| `/learn/graphs/ucs` | Uniform-cost search chapter | Index |
+| `/learn/graphs/dijkstra` | Dijkstra chapter | Index |
+| `/learn/graphs/astar` | A* search chapter | Index |
+| `/learn/graphs/minimax` | Minimax chapter | Index |
+| `/learn/graphs/alpha-beta` | Alpha-beta pruning chapter | Index |
+| `/workspace/graphs` | Interactive graph/game-tree workspace | Index |
 
 Unknown paths display a branded not-found page.
 
@@ -109,6 +132,7 @@ Unknown paths display a branded not-found page.
 - **Styling:** Tailwind CSS v4 and shared CSS design tokens
 - **Visualization and motion:** SVG, Framer Motion, Lucide
 - **Tree engines:** standalone TypeScript classes with trace events
+- **Graph/game-tree engines:** pure TypeScript modules under `src/graphs/` with deterministic tie-breaking and trace playback
 - **Tests:** Vitest
 - **Deployment target:** Vercel
 
@@ -174,9 +198,10 @@ src/
 ├── app/                 Application entry points, routes, SEO, shared app links
 ├── features/
 │   ├── landing/pages/   Home page
+│   ├── graphs/          Graph lessons, playback, workspace
 │   ├── learning/pages/  Learning hub and tree chapters
 │   └── workspace/pages/ BST/AVL workspace and traversal UI
-├── store/               Redux Toolkit store setup
+├── graphs/              Graph/game-tree model, algorithms, examples, playback
 ├── styles/              Tailwind entry point and global design tokens
 ├── trees/
 │   ├── core/             Shared node and tree types
@@ -191,7 +216,7 @@ src/
     └── TreeCanvas.tsx    Interactive SVG canvas
 ```
 
-The workspace currently owns its active engine and UI state locally. The Redux store is registered at the application boundary, but workspace state is not currently persisted through Redux or local storage. Tree-engine traces are built from typed events such as `start`, `compare`, `insert`, `delete`, `rotate`, `visit`, and `end`.
+The workspaces own their active engine and UI state locally; tree workspace state persists in local storage. Tree-engine traces are built from typed events such as `start`, `compare`, `insert`, `delete`, `rotate`, `visit`, and `end`.
 
 ## Tree model and algorithms
 
@@ -235,7 +260,7 @@ The app is deployed as a Vite single-page application on Vercel at [tree-forge.v
 SEO includes:
 
 - Page-specific document titles and descriptions.
-- Canonical URLs, Open Graph fields, and Twitter card metadata.
+- Canonical URLs, Open Graph fields (including a 1200×630 `og:image`), and large-image Twitter card metadata.
 - `WebApplication` JSON-LD on the landing document.
 - `public/robots.txt` and a sitemap of public learning routes.
 - Self-canonical, indexable interactive workspace routes included in the sitemap.

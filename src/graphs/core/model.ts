@@ -27,7 +27,7 @@ export interface AdjacentEdge {
 
 export type AdjacencyMap = Map<GraphNodeId, AdjacentEdge[]>;
 
-export type ModelResult<T = {}> =
+export type ModelResult<T extends object = object> =
     | ({ ok: true; model: GraphModel } & T)
     | { ok: false; error: string };
 
