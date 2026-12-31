@@ -188,6 +188,35 @@ describe('validateRunConfig', () => {
         expect(issueMessages(complete, configFor(complete, { algorithm: 'astar' }))).toBe('');
     });
 
+    it('groups negative entered g(n) values into one message for weighted algorithms', () => {
+        const negativeG = {
+            ...model,
+            nodes: model.nodes.map((node) => ({
+                ...node,
+                heuristic: 0,
+                ...(node.label === 'B' ? { gValue: -2 } : node.label === 'C' ? { gValue: -1 } : {}),
+            })),
+        };
+        const messages = issueMessages(negativeG, configFor(negativeG, { algorithm: 'astar' }));
+        expect(messages).toContain('g(n) values must be non-negative');
+        expect(messages).toContain('B (g = -2)');
+        expect(messages).toContain('C (g = -1)');
+        // DFS ignores costs entirely, entered g(n) included.
+        expect(issueMessages(negativeG, configFor(negativeG, { algorithm: 'dfs' }))).toBe('');
+    });
+
+    it('accepts stored graphs with and without entered g(n) values', () => {
+        const withG = {
+            ...model,
+            nodes: model.nodes.map((node, index) => (index === 0 ? { ...node, gValue: 3 } : node)),
+        };
+        const parsed = validateGraphModel(JSON.parse(JSON.stringify(withG)) as unknown);
+        expect(parsed.ok).toBe(true);
+        if (parsed.ok) expect(parsed.value.nodes[0].gValue).toBe(3);
+        // Pre-g(n) snapshots simply have no gValue key.
+        expect(validateGraphModel(JSON.parse(JSON.stringify(model)) as unknown).ok).toBe(true);
+    });
+
     it('rejects empty graphs and non-search algorithms', () => {
         const empty = createGraph();
         expect(issueMessages(empty, configFor(empty, { algorithm: 'bfs', startId: null, goalId: null })))

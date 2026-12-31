@@ -546,6 +546,15 @@
         border-color: var(--color-error);
         box-shadow: 0 0 0 3px rgb(255 122 122 / 16%);
     }
+    .tf-value-popover-fields {
+        display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .55rem;
+    }
+    .tf-value-popover-field { display: flex; min-width: 0; flex-direction: column; }
+    .tf-value-popover-field > span {
+        font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+        letter-spacing: .12em; text-transform: uppercase; color: var(--color-text-muted);
+    }
+    .tf-value-popover-field .tf-value-popover-input { margin-top: .3rem; padding-inline: .5rem; }
     .tf-value-popover-note { margin-top: .5rem; font-size: 11px; line-height: 1.45; }
     .tf-value-popover-actions {
         display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .625rem;

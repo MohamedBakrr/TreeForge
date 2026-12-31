@@ -163,6 +163,7 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
                 const metricParts: string[] = [];
                 if (metrics?.g !== undefined) metricParts.push(`g=${formatMetric(metrics.g)}`);
                 else if (metrics?.distance !== undefined) metricParts.push(`g=${formatMetric(metrics.distance)}`);
+                else if (node.gValue !== undefined) metricParts.push(`g=${formatMetric(node.gValue)}`);
                 if (node.heuristic !== undefined) metricParts.push(`h=${node.heuristic}`);
                 if (metrics?.f !== undefined && metrics.f !== null) metricParts.push(`f=${formatMetric(metrics.f)}`);
 

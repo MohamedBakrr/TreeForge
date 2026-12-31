@@ -26,6 +26,13 @@ export interface GraphNode {
     y: number;
     /** Optional heuristic value h(n), used by A*. */
     heuristic?: number;
+    /**
+     * Optional user-entered g(n) for the node itself (e.g. copied from a
+     * textbook table). Display/comparison only: UCS, Dijkstra and A* always
+     * compute their own g from the start node and the edge weights, so this
+     * value never seeds or overrides a run.
+     */
+    gValue?: number;
 }
 
 export interface GraphEdge {

@@ -40,6 +40,7 @@ const graphNodeSchema = z.object({
     x: z.number().finite(),
     y: z.number().finite(),
     heuristic: z.number().finite().optional(),
+    gValue: z.number().finite().optional(),
 });
 
 const graphEdgeSchema = z.object({
@@ -167,6 +168,19 @@ export function validateRunConfig(model: GraphModel, config: SearchConfig): Vali
             issues.push({
                 path: 'edges',
                 message: `${config.algorithm.toUpperCase()} requires non-negative edge weights, but these are negative: ${list}.`,
+            });
+        }
+    }
+
+    if (requirements.needsNonNegativeWeights) {
+        // The entered g(n) never feeds the run (g is computed from the start
+        // and the edge weights), but a negative one is still a data error
+        // worth one grouped message, exactly like negative h(n).
+        const negativeG = model.nodes.filter((node) => node.gValue !== undefined && node.gValue < 0);
+        if (negativeG.length > 0) {
+            issues.push({
+                path: 'nodes',
+                message: `g(n) values must be non-negative, but these are negative: ${negativeG.map((node) => `${node.label} (g = ${node.gValue})`).join(', ')}.`,
             });
         }
     }

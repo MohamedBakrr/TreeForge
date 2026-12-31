@@ -10,16 +10,17 @@ const initialModel: GraphModel = {
     nextOrder: 3,
     edges: [{ id: 'ab', source: 'a', target: 'b', weight: 3 }],
     nodes: [
-        { id: 'a', label: 'A', order: 0, x: 100, y: 100, heuristic: 2 },
+        { id: 'a', label: 'A', order: 0, x: 100, y: 100, heuristic: 2, gValue: 4 },
         { id: 'b', label: 'B', order: 1, x: 300, y: 100 },
         { id: 'c', label: 'C', order: 2, x: 700, y: 400 },
     ],
 };
 
-function Harness({ onMoveNodes, onSetEdgeWeight, onSetNodeHeuristic }: {
+function Harness({ onMoveNodes, onSetEdgeWeight, onSetNodeValues, showHeuristics }: {
     onMoveNodes?: (moves: Array<{ nodeId: GraphNodeId; x: number; y: number }>) => void;
     onSetEdgeWeight?: (edgeId: string, weight: number) => void;
-    onSetNodeHeuristic?: (nodeId: GraphNodeId, heuristic: number | undefined) => void;
+    onSetNodeValues?: (nodeId: GraphNodeId, values: { gValue: number | undefined; heuristic: number | undefined }) => void;
+    showHeuristics?: boolean;
 }) {
     const [model, setModel] = useState(initialModel);
     const [tool, setTool] = useState<EditorTool>('move');
@@ -71,7 +72,8 @@ function Harness({ onMoveNodes, onSetEdgeWeight, onSetNodeHeuristic }: {
                 }}
                 onToolChange={setTool}
                 onSetEdgeWeight={onSetEdgeWeight}
-                onSetNodeHeuristic={onSetNodeHeuristic}
+                showHeuristics={showHeuristics}
+                onSetNodeValues={onSetNodeValues}
             />
         </div>
     );
@@ -99,7 +101,7 @@ describe('GraphEditorCanvas selection + camera', () => {
         const { container } = render(<Harness />);
         marqueeSelectAB(container);
         expect(screen.getByText('2 selected')).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Node A' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('button', { name: /Node A/ }).getAttribute('aria-pressed')).toBe('true');
         expect(screen.getByRole('button', { name: 'Node B' }).getAttribute('aria-pressed')).toBe('true');
         expect(screen.getByRole('button', { name: 'Node C' }).getAttribute('aria-pressed')).toBe('false');
     });
@@ -135,7 +137,7 @@ describe('GraphEditorCanvas selection + camera', () => {
         const onMoveNodes = vi.fn();
         const { container } = render(<Harness onMoveNodes={onMoveNodes} />);
         const svg = marqueeSelectAB(container);
-        const nodeA = screen.getByRole('button', { name: 'Node A' });
+        const nodeA = screen.getByRole('button', { name: /Node A/ });
         fireEvent.pointerDown(nodeA, { button: 0, pointerId: 5, clientX: 120, clientY: 110 });
         fireEvent.pointerMove(svg, { pointerId: 5, clientX: 167, clientY: 110 });
         fireEvent.pointerUp(svg, { pointerId: 5, clientX: 167, clientY: 110 });
@@ -150,7 +152,7 @@ describe('GraphEditorCanvas selection + camera', () => {
         const { container } = render(<Harness />);
         marqueeSelectAB(container);
         fireEvent.click(screen.getByRole('button', { name: 'Delete selected nodes' }));
-        expect(screen.queryByRole('button', { name: 'Node A' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Node A/ })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Node B' })).toBeNull();
         expect(screen.getByRole('button', { name: 'Node C' })).toBeTruthy();
     });
@@ -222,21 +224,47 @@ describe('GraphEditorCanvas value popover', () => {
         expect(onSetEdgeWeight).toHaveBeenCalledTimes(1);
     });
 
-    it('clicking outside cancels; an invalid h(n) shows a small error and stays open', () => {
-        const onSetNodeHeuristic = vi.fn();
-        render(<Harness onSetNodeHeuristic={onSetNodeHeuristic} />);
-        fireEvent.doubleClick(screen.getByRole('button', { name: 'Node A' }));
+    it('shows entered g(n) + h(n) under the node, plus f in A* mode', () => {
+        const { container, rerender } = render(<Harness />);
+        const metricText = () => Array.from(container.querySelectorAll('text'))
+            .map((node) => node.textContent).find((text) => text?.includes('g='));
+        expect(metricText()).toBe('g=4 h=2');
+        rerender(<Harness showHeuristics />);
+        expect(metricText()).toBe('g=4 h=2 f=6');
+    });
+
+    it('double-click edits g(n) and h(n) together; empty clears', () => {
+        const onSetNodeValues = vi.fn();
+        render(<Harness onSetNodeValues={onSetNodeValues} />);
+        fireEvent.doubleClick(screen.getByRole('button', { name: /Node A/ }));
         const popover = screen.getByTestId('value-popover');
-        expect(popover.textContent).toContain('h(n) · A');
-        const input = screen.getByLabelText('Heuristic h(n) of node A for A*');
-        fireEvent.change(input, { target: { value: '-2' } });
+        expect(popover.textContent).toContain('Node A · g(n) / h(n)');
+        const gInput = screen.getByLabelText('g(n) of node A') as HTMLInputElement;
+        const hInput = screen.getByLabelText('Heuristic h(n) of node A for A*') as HTMLInputElement;
+        expect(gInput.value).toBe('4');
+        expect(hInput.value).toBe('2');
+        expect(document.activeElement).toBe(gInput);
+
+        fireEvent.change(gInput, { target: { value: '5.5' } });
+        fireEvent.change(hInput, { target: { value: '' } });
         fireEvent.submit(popover);
-        expect(screen.getByRole('alert').textContent).toContain('non-negative');
+        expect(onSetNodeValues).toHaveBeenCalledWith('a', { gValue: 5.5, heuristic: undefined });
+        expect(screen.queryByTestId('value-popover')).toBeNull();
+    });
+
+    it('clicking outside cancels; an invalid g(n) shows a small error and stays open', () => {
+        const onSetNodeValues = vi.fn();
+        render(<Harness onSetNodeValues={onSetNodeValues} />);
+        fireEvent.doubleClick(screen.getByRole('button', { name: /Node A/ }));
+        const popover = screen.getByTestId('value-popover');
+        fireEvent.change(screen.getByLabelText('g(n) of node A'), { target: { value: '-2' } });
+        fireEvent.submit(popover);
+        expect(screen.getByRole('alert').textContent).toContain('g(n) must be non-negative');
         expect(screen.getByTestId('value-popover')).toBeTruthy();
-        expect(onSetNodeHeuristic).not.toHaveBeenCalled();
+        expect(onSetNodeValues).not.toHaveBeenCalled();
 
         fireEvent.pointerDown(document.body);
         expect(screen.queryByTestId('value-popover')).toBeNull();
-        expect(onSetNodeHeuristic).not.toHaveBeenCalled();
+        expect(onSetNodeValues).not.toHaveBeenCalled();
     });
 });

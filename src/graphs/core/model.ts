@@ -59,7 +59,7 @@ export function generateLabel(order: number): string {
 
 export function addNode(
     model: GraphModel,
-    input: { x: number; y: number; label?: string; heuristic?: number }
+    input: { x: number; y: number; label?: string; heuristic?: number; gValue?: number }
 ): ModelResult<{ nodeId: GraphNodeId }> {
     const label = input.label ?? generateLabel(model.nextOrder);
     if (!label.trim()) {
@@ -76,6 +76,7 @@ export function addNode(
         x: input.x,
         y: input.y,
         ...(input.heuristic !== undefined ? { heuristic: input.heuristic } : {}),
+        ...(input.gValue !== undefined ? { gValue: input.gValue } : {}),
     };
 
     return {
@@ -117,16 +118,58 @@ export function setNodeHeuristic(
     nodeId: GraphNodeId,
     heuristic: number | undefined
 ): ModelResult {
+    return setNodeValues(model, nodeId, { heuristic });
+}
+
+/**
+ * Set or clear the user-entered g(n) of a node. Display/comparison only —
+ * algorithms compute their own g — but it still must be a finite,
+ * non-negative number so f = g + h stays meaningful.
+ */
+export function setNodeGValue(
+    model: GraphModel,
+    nodeId: GraphNodeId,
+    gValue: number | undefined
+): ModelResult {
+    return setNodeValues(model, nodeId, { gValue });
+}
+
+/**
+ * Set or clear a node's g(n) and/or h(n) in one update (the canvas popover
+ * edits both together). Keys left out of `values` keep their current value;
+ * a key explicitly set to undefined clears it.
+ */
+export function setNodeValues(
+    model: GraphModel,
+    nodeId: GraphNodeId,
+    values: { gValue?: number | undefined; heuristic?: number | undefined }
+): ModelResult {
     const node = getNode(model, nodeId);
     if (!node) return { ok: false, error: 'Node not found.' };
-    if (heuristic !== undefined && !Number.isFinite(heuristic)) {
+    if ('heuristic' in values && values.heuristic !== undefined && !Number.isFinite(values.heuristic)) {
         return { ok: false, error: 'A heuristic must be a finite number.' };
+    }
+    if ('gValue' in values && values.gValue !== undefined) {
+        if (!Number.isFinite(values.gValue)) {
+            return { ok: false, error: 'g(n) must be a finite number.' };
+        }
+        if (values.gValue < 0) {
+            return { ok: false, error: 'g(n) must be non-negative.' };
+        }
     }
     return {
         ok: true,
         model: updateNode(model, nodeId, (current) => {
-            const { heuristic: _removed, ...rest } = current;
-            return heuristic === undefined ? rest : { ...rest, heuristic };
+            const next: GraphNode = { ...current };
+            if ('heuristic' in values) {
+                if (values.heuristic === undefined) delete next.heuristic;
+                else next.heuristic = values.heuristic;
+            }
+            if ('gValue' in values) {
+                if (values.gValue === undefined) delete next.gValue;
+                else next.gValue = values.gValue;
+            }
+            return next;
         }),
     };
 }
