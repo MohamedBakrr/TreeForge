@@ -67,14 +67,20 @@ describe('CustomTreeWorkspacePage', () => {
         expect(screen.getByRole('button', { name: 'Select node Root (root)' })).toBeTruthy();
     });
 
-    it('runs a traversal step by step to the result under the canvas', () => {
+    it('runs a traversal step by step to the result in the output sidebar', () => {
         renderPage();
         fireEvent.change(screen.getByLabelText('Choose traversal order'), {
             target: { value: 'levelorder' },
         });
         fireEvent.click(screen.getByRole('button', { name: 'Run selected traversal' }));
 
-        expect(screen.getByText('Visit 10 (1 of 7).')).toBeTruthy();
+        // The run auto-opens the right output sidebar with playback + trace.
+        expect(screen.getByRole('button', { name: 'Hide output' }).getAttribute('aria-expanded'))
+            .toBe('true');
+        expect(screen.getByRole('complementary', { name: 'Custom tree output and trace' })).toBeTruthy();
+        expect(screen.getByRole('list', { name: 'Trace' })).toBeTruthy();
+        // Current step message shows in the playback status and the trace row.
+        expect(screen.getAllByText('Visit 10 (1 of 7).').length).toBeGreaterThan(0);
         let next = screen.getByRole('button', { name: 'Next step' }) as HTMLButtonElement;
         let guard = 0;
         while (!next.disabled && guard < 20) {
@@ -101,17 +107,25 @@ describe('CustomTreeWorkspacePage', () => {
         expect(screen.getByText(/7 comparisons in level order/)).toBeTruthy();
     });
 
-    it('hides and reopens the settings panel while playback stays reachable', () => {
+    it('hides settings while the output sidebar stays reachable from the canvas', () => {
         renderPage();
         const toggle = screen.getByRole('button', { name: 'Hide settings' });
         expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        // Output starts closed, out of the accessibility tree.
+        expect(screen.getByRole('button', { name: 'Output' }).getAttribute('aria-expanded'))
+            .toBe('false');
+        expect(screen.queryByRole('complementary', { name: 'Custom tree output and trace' })).toBeNull();
 
         fireEvent.click(toggle);
         const reopen = screen.getByRole('button', { name: 'Settings' });
         expect(reopen.getAttribute('aria-expanded')).toBe('false');
-        // Panel content leaves the accessibility tree; playback stays below the canvas.
         expect(screen.queryByRole('button', { name: 'Run selected traversal' })).toBeNull();
+
+        // Playback/output open from the canvas toggle, independent of settings.
+        fireEvent.click(screen.getByRole('button', { name: 'Output' }));
+        expect(screen.getByRole('complementary', { name: 'Custom tree output and trace' })).toBeTruthy();
         expect(screen.getByText(/Run a search or traversal/)).toBeTruthy();
+        expect(screen.getByLabelText('Playback speed')).toBeTruthy();
 
         fireEvent.click(reopen);
         expect(screen.getByRole('button', { name: 'Run selected traversal' })).toBeTruthy();

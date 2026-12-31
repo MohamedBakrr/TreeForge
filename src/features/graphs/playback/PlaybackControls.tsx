@@ -8,8 +8,8 @@ export interface PlaybackControlsProps {
 
 /**
  * Icon transport controls for algorithm playback: restart, step, play/pause,
- * and a speed dropdown. Labels live in tooltips + aria-labels so the dock
- * stays one compact row; the live status line announces each step.
+ * and a speed dropdown. Labels live in tooltips + aria-labels so the output
+ * sidebar stays compact; the live status line announces each step.
  */
 export function PlaybackControls({ playback, className = '' }: PlaybackControlsProps) {
     const {
@@ -32,7 +32,7 @@ export function PlaybackControls({ playback, className = '' }: PlaybackControlsP
 
     return (
         <div className={className}>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
                 <button
                     type="button"
                     onClick={reset}
@@ -92,7 +92,7 @@ export function PlaybackControls({ playback, className = '' }: PlaybackControlsP
                     {state.current?.type ?? 'ready'} · {stepLabel}
                 </span>
             </div>
-            <p role="status" aria-live="polite" className="mt-1.5 truncate text-[13px] leading-5 text-text-secondary" title={state.current?.message ?? undefined}>
+            <p role="status" aria-live="polite" className="mt-1.5 line-clamp-2 text-[13px] leading-5 text-text-secondary" title={state.current?.message ?? undefined}>
                 {state.current?.message ?? 'Press Run to start.'}
             </p>
         </div>

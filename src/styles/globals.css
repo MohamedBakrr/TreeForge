@@ -299,9 +299,6 @@
     .tf-stage::before { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(900px 480px at 70% -10%, rgb(196 255 104 / 6%), transparent 60%), radial-gradient(700px 420px at 0% 110%, rgb(110 231 216 / 4%), transparent 55%); }
     .tf-float { position:absolute; z-index:20; border:1px solid rgb(255 255 255 / 9%); border-radius:14px; background:rgb(16 20 17 / 88%); box-shadow:0 12px 36px rgb(0 0 0 / 42%); backdrop-filter:blur(14px); }
     .tf-float-toolbar { top:.75rem; left:.75rem; display:flex; max-width:calc(100% - 1.5rem); align-items:center; gap:.5rem; padding:.375rem; }
-    .tf-float-chip { top:.75rem; right:.75rem; padding:.5rem .75rem; font-family:var(--font-mono); font-size:11px; color:var(--color-text-muted); }
-    .tf-dock { right:.75rem; bottom:.75rem; left:.75rem; max-height:min(46dvh,26rem); overflow-y:auto; padding:.75rem 1rem; }
-    @media (min-width:1024px){ .tf-dock{ left:50%; right:auto; width:min(880px,calc(100% - 2rem)); transform:translateX(-50%); } }
     .tf-tool-btn { display:inline-flex; min-height:2.5rem; align-items:center; justify-content:center; gap:.4rem; border-radius:10px; padding:.45rem .7rem; font-size:.8125rem; font-weight:550; color:var(--color-text-secondary); transition:background-color 140ms ease,color 140ms ease; white-space:nowrap; }
     .tf-tool-btn:hover{ background:rgb(255 255 255 / 6%); color:var(--color-text-primary); }
     .tf-tool-btn[aria-pressed="true"]{ background:rgb(196 255 104 / 14%); color:var(--color-accent-lime); }
@@ -339,7 +336,10 @@
     .tf-acc[open] > summary .tf-acc-chevron{ transform:rotate(180deg); }
     .tf-acc-body { padding:0 .7rem .75rem; }
     .tf-settings section + section { margin-top:0; border-top:none; padding-top:0; }
-    .tf-dock { padding:.55rem .75rem; }
-    .tf-trace > summary { display:flex; min-height:2rem; cursor:pointer; list-style:none; align-items:center; gap:.5rem; font-size:.75rem; font-weight:600; letter-spacing:.08em; color:var(--color-text-muted); text-transform:uppercase; }
-    .tf-trace > summary::-webkit-details-marker{ display:none; }
+    /* Right output & trace sidebar (replaces the old bottom dock) */
+    .tf-output { background:#0b0f0c; font-size:.875rem; }
+    .tf-output .tf-input,.tf-output .tf-select{ border-radius:10px; border-color:rgb(255 255 255 / 9%); background:rgb(255 255 255 / 3%); }
+    .tf-scroll { scrollbar-width:thin; scrollbar-color:#2c372f transparent; }
+    .tf-scroll::-webkit-scrollbar{ width:6px; height:6px; }
+    .tf-scroll::-webkit-scrollbar-thumb{ border:none; }
 }

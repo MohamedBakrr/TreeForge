@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, Gauge, Info, ListTree, Network, Pause, Play, Plus, RotateCcw, Search, Shapes, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, Info, ListTree, Network, Play, Plus, RotateCcw, Search, Shapes, Trash2, X } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
 import { RepositoryLink } from '../../../app/RepositoryLink';
 import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
+import { OutputPanel, OutputPanelToggle, OutputSection, TraceList, TracePlaybackControls, workspaceGridClass } from '../../../app/OutputPanel';
 import { defaultSettingsOpen, isMobileViewport } from '../../../app/settingsPanelUtils';
 import { AVLEngine } from '../../../trees/avl/engine';
 import { BSTEngine } from '../../../trees/bst/engine';
@@ -65,15 +66,31 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
     const [resultNotice, setResultNotice] = useState<string | null>(null);
     const [persistenceError, setPersistenceError] = useState<string | null>(initialWorkspace.error);
     const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
+    const [outputOpen, setOutputOpen] = useState(false);
+
+    // The output sidebar auto-opens on every run; on mobile it is a drawer,
+    // so it replaces the settings drawer instead of stacking over it.
+    const openOutput = () => {
+        setOutputOpen(true);
+        if (isMobileViewport()) setSettingsOpen(false);
+    };
+    const toggleOutput = () => {
+        if (outputOpen) setOutputOpen(false);
+        else openOutput();
+    };
+    const toggleSettings = () => {
+        if (!settingsOpen && isMobileViewport()) setOutputOpen(false);
+        setSettingsOpen((open) => !open);
+    };
     const traversalResultRef = useRef<HTMLDivElement>(null);
     const attachTraversalResult = useCallback((element: HTMLDivElement | null) => {
         traversalResultRef.current = element;
         if (!element || traversalResult === null) return;
 
         window.requestAnimationFrame(() => {
-            element.scrollIntoView({
-                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-                block: 'center',
+            element.scrollIntoView?.({
+                behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+                block: 'nearest',
             });
         });
     }, [traversalResult]);
@@ -97,6 +114,14 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                 .map((event) => event.nodeId!)
         ),
         [activeTrace, currentStepIndex]
+    );
+    const visitedValues = useMemo(
+        () => activeTrace
+            .slice(0, currentStepIndex + 1)
+            .filter((event) => event.type === 'visit')
+            .map((event) => event.value ?? (event.nodeId ? nodes.get(event.nodeId)?.value : undefined))
+            .filter((value): value is number => value !== undefined),
+        [activeTrace, currentStepIndex, nodes]
     );
     const selectedNode = selectedNodeId ? nodes.get(selectedNodeId) ?? null : null;
     const traceNode = currentEvent?.nodeId
@@ -146,6 +171,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
     };
 
     const showTrace = (trace: TraceBuilder) => {
+        openOutput();
         setActiveTrace(trace.getEvents());
         setCurrentStepIndex(0);
         setTraversalResult(null);
@@ -274,7 +300,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setIsTraversalPlaying(true);
         setResultNotice(null);
         setSelectedNodeId(null);
-        if (isMobileViewport()) setSettingsOpen(false);
+        openOutput();
     };
 
     const handleTraversal = () => {
@@ -286,7 +312,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setIsTraversalPlaying(true);
         setResultNotice(null);
         setSelectedNodeId(null);
-        if (isMobileViewport()) setSettingsOpen(false);
+        openOutput();
     };
 
     const moveTrace = (direction: -1 | 1) => {
@@ -366,9 +392,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
             </header>
 
             <main
-                className={`tf-workspace-grid ${settingsOpen
-                    ? 'lg:grid-cols-[300px_minmax(0,1fr)]'
-                    : 'lg:grid-cols-[minmax(0,1fr)]'}`}
+                className={`tf-workspace-grid ${workspaceGridClass(settingsOpen, outputOpen)}`}
             >
                 <SettingsPanel
                     id="tree-workspace-settings"
@@ -548,16 +572,16 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                 </SettingsPanel>
 
                 <section aria-label="Tree visualization" className="tf-stage">
-                    <div className="tf-float tf-float-toolbar">
+                    <div className="tf-float tf-float-toolbar max-w-[calc(100%-10rem)]">
                         <div className="flex min-w-0 items-center gap-3">
                             <SettingsPanelToggle
                                 open={settingsOpen}
-                                onToggle={() => setSettingsOpen((open) => !open)}
+                                onToggle={toggleSettings}
                                 panelId="tree-workspace-settings"
                             />
                             <h2 className="text-sm font-medium">{treeType === 'avl' ? 'AVL' : 'BST'}</h2>
                         </div>
-                        <span className="hidden border-l border-white/10 pl-3 font-mono text-[11px] text-text-muted lg:block">
+                        <span className="hidden min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] text-text-muted lg:block">
                             {traversalOrder === 'inorder'
                                 ? 'INORDER / LEFT → NODE → RIGHT'
                                 : traversalOrder === 'preorder'
@@ -566,6 +590,15 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                         ? 'POSTORDER / LEFT → RIGHT → NODE'
                                         : 'LEVEL ORDER / BREADTH-FIRST'}
                         </span>
+                    </div>
+
+                    <div className="tf-float right-3 top-3 p-1.5">
+                        <OutputPanelToggle
+                            open={outputOpen}
+                            onToggle={toggleOutput}
+                            panelId="tree-workspace-output"
+                            hasRun={activeTrace.length > 0}
+                        />
                     </div>
 
                     <div className="absolute inset-0">
@@ -592,62 +625,60 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                         </div>
                     </div>
 
-                    <details open={activeTrace.length > 0} className="tf-float tf-dock">
-                        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                            <span className="flex items-center gap-2"><ListTree aria-hidden="true" size={15} /> Trace</span>
-                            <span className="font-mono text-xs text-text-muted">
-                                {activeTrace.length ? `${currentStepIndex + 1} / ${activeTrace.length}` : 'No run'}
-                            </span>
-                        </summary>
-                        {activeTrace.length > 0 && (
-                            <div className="mt-2 border-t border-white/10 pt-3">
-                                <p role="status" aria-live="polite" className="mb-2 truncate text-[13px] leading-5 text-text-secondary">
-                                    {currentEvent?.message ?? ''}
-                                </p>
-                                <div className="mb-3 flex items-center gap-2">
-                                    <button type="button" onClick={() => moveTrace(-1)} disabled={currentStepIndex <= 0} aria-label="Previous trace step" title="Previous step" className="tf-icon-btn">
-                                        <ChevronLeft aria-hidden="true" size={19} />
-                                    </button>
-                                    {currentStepIndex < activeTrace.length - 1 && (
-                                        <button type="button" onClick={() => setIsTraversalPlaying((playing) => !playing)} aria-label={isTraversalPlaying ? 'Pause playback' : 'Play playback'} title={isTraversalPlaying ? 'Pause' : 'Play'} className="tf-icon-btn tf-icon-btn-primary">
-                                            {isTraversalPlaying ? <Pause aria-hidden="true" size={17} /> : <Play aria-hidden="true" size={17} />}
-                                        </button>
-                                    )}
-                                    <button type="button" onClick={() => moveTrace(1)} disabled={currentStepIndex >= activeTrace.length - 1} aria-label="Next trace step" title="Next step" className="tf-icon-btn">
-                                        <ChevronRight aria-hidden="true" size={19} />
-                                    </button>
-                                    <label className="flex items-center gap-1 text-text-muted" title="Playback speed">
-                                        <Gauge aria-hidden="true" size={15} />
-                                        <select aria-label="Playback speed" value={speedMs} onChange={(event) => setSpeedMs(Number(event.target.value))} className="tf-select !min-h-9 !w-auto !px-2 !py-1 text-xs">
-                                            <option value={1200}>0.5×</option>
-                                            <option value={650}>1×</option>
-                                            <option value={300}>2×</option>
-                                        </select>
-                                    </label>
-                                    <span className="ml-auto font-mono text-xs text-text-muted">
-                                        {currentEvent?.type ?? 'ready'}
-                                    </span>
-                                </div>
-                                <ol aria-live="polite" aria-relevant="additions text" className="max-h-28 space-y-1 overflow-y-auto">
-                                    {activeTrace.map((event, index) => (
-                                        <li
-                                            key={`${index}-${event.type}`}
-                                            aria-current={index === currentStepIndex ? 'step' : undefined}
-                                            className={`grid grid-cols-[2rem_5rem_1fr] gap-2 border-l-2 py-1 pl-3 font-mono text-xs leading-5 ${index === currentStepIndex
-                                                    ? 'border-accent-lime text-text-primary'
-                                                    : index < currentStepIndex
-                                                        ? 'border-border-main text-text-muted'
-                                                        : 'border-transparent text-text-secondary'
-                                                }`}
-                                        >
-                                            <span>{String(index + 1).padStart(2, '0')}</span>
-                                            <span>{event.type}</span>
-                                            <span className="font-sans">{event.message}</span>
-                                        </li>
-                                    ))}
-                                </ol>
+                </section>
+
+                <OutputPanel
+                    id="tree-workspace-output"
+                    open={outputOpen}
+                    onClose={() => setOutputOpen(false)}
+                    label="Tree output and trace"
+                    meta={activeTrace.length ? `${currentStepIndex + 1} / ${activeTrace.length}` : 'No run'}
+                >
+                    <TracePlaybackControls
+                        index={currentStepIndex}
+                        length={activeTrace.length}
+                        isPlaying={isTraversalPlaying}
+                        message={currentEvent?.message}
+                        status={currentEvent?.type ?? 'ready'}
+                        speedMs={speedMs}
+                        onRestart={() => {
+                            setIsTraversalPlaying(false);
+                            setCurrentStepIndex(0);
+                        }}
+                        onPrevious={() => moveTrace(-1)}
+                        onNext={() => moveTrace(1)}
+                        onTogglePlay={() => setIsTraversalPlaying((playing) => !playing)}
+                        onSpeedChange={setSpeedMs}
+                    />
+                    <OutputSection
+                        title="Output"
+                        className="tf-scroll max-h-[42%] shrink-0 overflow-y-auto border-b border-white/10 py-3 pr-1"
+                    >
+                        {activeTrace.length === 0 ? (
+                            <p className="text-[13px] text-text-muted">
+                                No run yet. Insert, search, or run a traversal and its output lands here.
+                            </p>
+                        ) : (
+                            <>
+                                {visitedValues.length > 0 && (
+                                    <>
+                                        <p className="tf-eyebrow">VISITED SO FAR</p>
+                                        <ol aria-label="Visited so far" className="mt-2 flex flex-wrap items-center gap-1.5">
+                                            {visitedValues.map((value, index) => (
+                                                <li key={`${value}-${index}`} className="flex items-center gap-1.5">
+                                                    <span className={`tf-chip ${index === visitedValues.length - 1 && currentEvent?.type === 'visit' ? 'tf-chip-active' : ''}`}>
+                                                        {value}
+                                                    </span>
+                                                    {index < visitedValues.length - 1 && (
+                                                        <ArrowRight aria-hidden="true" size={12} className="text-text-muted" />
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ol>
+                                    </>
+                                )}
                                 {searchResult !== null && currentStepIndex >= activeTrace.length - 1 && (
-                                    <div className="mt-4 border-t border-border-main pt-4" role="status">
+                                    <div className="mt-3" role="status">
                                         <p className="tf-eyebrow">SEARCH RESULT</p>
                                         <p className={`mt-2 text-base font-semibold ${searchResult.found ? 'text-accent-lime' : 'text-error'}`}>
                                             {searchResult.found
@@ -672,17 +703,31 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                     </div>
                                 )}
                                 {traversalResult !== null && currentStepIndex >= activeTrace.length - 1 && (
-                                    <div ref={attachTraversalResult} tabIndex={-1} className="mt-4 scroll-mt-4 border-t border-border-main pt-4">
+                                    <div ref={attachTraversalResult} tabIndex={-1} className="mt-3">
                                         <p className="tf-eyebrow">TRAVERSAL RESULT</p>
                                         <p className="mt-2 wrap-break-word font-mono text-sm leading-6 text-accent-lime" aria-label="Traversal result">
                                             [{traversalResult.join(', ')}]
                                         </p>
                                     </div>
                                 )}
-                            </div>
+                                            {(searchResult !== null || traversalResult !== null)
+                                    && currentStepIndex < activeTrace.length - 1 && (
+                                        <p className="mt-3 text-[13px] text-text-muted">
+                                            Result at the final step.
+                                        </p>
+                                    )}
+                            </>
                         )}
-                    </details>
-                </section>
+                    </OutputSection>
+                    <OutputSection title="Trace" className="flex min-h-0 flex-1 flex-col pt-3">
+                        <TraceList
+                            items={activeTrace}
+                            currentIndex={currentStepIndex}
+                            label="Trace"
+                            emptyText="No run yet."
+                        />
+                    </OutputSection>
+                </OutputPanel>
 
             </main>
         </div>
