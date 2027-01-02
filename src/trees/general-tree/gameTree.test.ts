@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CustomTreeModel, CustomTreeNode } from './customTree';
-import { examAlphaBetaTree, runCustomGameTree } from './gameTree';
+import { examAlphaBetaTree, levelPlayerAt, runCustomGameTree } from './gameTree';
 
 function node(
     id: string,
@@ -141,6 +141,71 @@ describe('custom game tree (minimax / alpha-beta)', () => {
             expect(badRun.error).toContain('“hello”');
             expect(badRun.error).toContain('“world”');
         }
+    });
+
+    it('honours per-level players: MAX, MAX, MIN instead of alternating', () => {
+        // Root MAX, level 1 MAX, level 2 MIN (leaves below).
+        // A1 = min(4, 9) = 4, A2 = min(6, 1) = 1 → A = max = 4.
+        // B1 = min(2, 7) = 2, B2 = min(5, 5) = 5 → B = max = 5.
+        // Root = max(4, 5) = 5. Alternating would give a different tree.
+        const tree: CustomTreeModel = {
+            rootId: 'r',
+            nodes: [
+                node('r', 'R', null, ['a', 'b']),
+                node('a', 'A', 'r', ['a1', 'a2']),
+                node('b', 'B', 'r', ['b1', 'b2']),
+                node('a1', 'A1', 'a', ['a1a', 'a1b']),
+                node('a2', 'A2', 'a', ['a2a', 'a2b']),
+                node('b1', 'B1', 'b', ['b1a', 'b1b']),
+                node('b2', 'B2', 'b', ['b2a', 'b2b']),
+                node('a1a', '4', 'a1', []),
+                node('a1b', '9', 'a1', []),
+                node('a2a', '6', 'a2', []),
+                node('a2b', '1', 'a2', []),
+                node('b1a', '2', 'b1', []),
+                node('b1b', '7', 'b1', []),
+                node('b2a', '5', 'b2', []),
+                node('b2b', '5', 'b2', []),
+            ],
+        };
+        const levels = ['max', 'max', 'min'] as const;
+        const minimax = runCustomGameTree(tree, 'minimax', 'max', levels);
+        expect(minimax.ok).toBe(true);
+        if (!minimax.ok) return;
+        expect(minimax.result.rootValue).toBe(5);
+        expect(minimax.result.bestChildId).toBe('b');
+        expect(minimax.result.values).toMatchObject({ a: 4, b: 5, a1: 4, a2: 1, b1: 2, b2: 5 });
+        expect(minimax.result.levelPlayers).toEqual(['max', 'max', 'min', 'min']);
+        expect(minimax.result.playerById.a).toBe('max');
+        expect(minimax.result.playerById.a1).toBe('min');
+
+        // Alpha-beta: root α = 4 after A, so inside B1 (MIN, α = 4)
+        // the leaf 2 sets β = 2 ≤ α and prunes B1's second leaf.
+        const alphaBeta = runCustomGameTree(tree, 'alpha-beta', 'max', levels);
+        expect(alphaBeta.ok).toBe(true);
+        if (!alphaBeta.ok) return;
+        expect(alphaBeta.result.rootValue).toBe(5);
+        expect(alphaBeta.result.prunedTopIds).toEqual(['b1b']);
+        expect(alphaBeta.result.evaluatedLeaves).toBeLessThan(alphaBeta.result.totalLeaves);
+
+        // Same tree with default alternating levels solves differently:
+        // level 2 MAX → A1 = 9, A2 = 6, A = min = 6; B = min(7, 5) = 5;
+        // root = max(6, 5) = 6.
+        const alternating = runCustomGameTree(tree, 'minimax', 'max');
+        expect(alternating.ok).toBe(true);
+        if (!alternating.ok) return;
+        expect(alternating.result.rootValue).toBe(6);
+        expect(alternating.result.levelPlayers).toEqual(['max', 'min', 'max', 'min']);
+    });
+
+    it('levelPlayerAt falls back to alternating beyond chosen levels', () => {
+        expect(levelPlayerAt('max', undefined, 0)).toBe('max');
+        expect(levelPlayerAt('max', undefined, 1)).toBe('min');
+        expect(levelPlayerAt('min', [null, 'min'], 1)).toBe('min');
+        expect(levelPlayerAt('min', [null, 'min'], 2)).toBe('min');
+        expect(levelPlayerAt('min', [null, 'min'], 3)).toBe('max');
+        // Level 0 is always the root player, whatever was stored.
+        expect(levelPlayerAt('max', ['min'], 0)).toBe('max');
     });
 
     it('steps snapshot α/β and pruned branches cumulatively for playback', () => {

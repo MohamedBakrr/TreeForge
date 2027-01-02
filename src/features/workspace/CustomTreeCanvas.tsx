@@ -59,6 +59,8 @@ export interface CustomTreeCanvasProps {
     visitedNodeIds?: ReadonlySet<CustomTreeNodeId>;
     /** Minimax / alpha-beta overlay for the current playback step. */
     gameOverlay?: CustomTreeGameOverlay | null;
+    /** Click a MAX / MIN level label during a game run to flip that level. */
+    onToggleGameLevel?: (depth: number) => void;
     legendText?: string;
     onNodeSelect: (nodeId: CustomTreeNodeId) => void;
     onSelectionChange?: (selectedIds: Set<CustomTreeNodeId>, primaryId: CustomTreeNodeId | null) => void;
@@ -128,6 +130,7 @@ export function CustomTreeCanvas({
     activeNodeId,
     visitedNodeIds,
     gameOverlay,
+    onToggleGameLevel,
     legendText,
     onNodeSelect,
     onSelectionChange,
@@ -568,8 +571,13 @@ export function CustomTreeCanvas({
                             fontSize="13"
                             fontWeight="700"
                             letterSpacing="2"
-                            pointerEvents="none"
+                            pointerEvents={onToggleGameLevel ? 'auto' : 'none'}
+                            style={onToggleGameLevel ? { cursor: 'pointer' } : undefined}
+                            onClick={onToggleGameLevel
+                                ? (event) => { event.stopPropagation(); onToggleGameLevel(depth); }
+                                : undefined}
                         >
+                            <title>{`Level ${depth} is ${row.player === 'max' ? 'MAX' : 'MIN'} — click to flip`}</title>
                             {row.player === 'max' ? 'MAX' : 'MIN'}
                         </text>
                     ));

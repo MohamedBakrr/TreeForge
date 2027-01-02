@@ -1,6 +1,7 @@
 /**
  * Minimax / alpha-beta pruning over the "build your own" general tree,
- * exam-style: levels alternate MAX / MIN from the root, children are
+ * exam-style: each level is MAX or MIN (alternating from the root by
+ * default, overridable per level — e.g. MAX, MAX, MIN), children are
  * visited left to right AS DRAWN (stored x position when every sibling
  * has one, otherwise insertion order — which is also the tidy-layout
  * order), leaves carry numeric utilities, and internal values are
@@ -64,6 +65,8 @@ export interface CustomGameResult {
     totalLeaves: number;
     playerById: Record<CustomTreeNodeId, GamePlayer>;
     depthById: Record<CustomTreeNodeId, number>;
+    /** Resolved player per depth level (index = depth, root = 0). */
+    levelPlayers: GamePlayer[];
 }
 
 export type CustomGameRun =
@@ -82,6 +85,39 @@ function otherPlayer(player: GamePlayer): GamePlayer {
 
 function playerLabel(player: GamePlayer): string {
     return player === 'max' ? 'MAX' : 'MIN';
+}
+
+/**
+ * Player for a depth level: an explicit per-level choice wins;
+ * otherwise levels alternate from the root player. Level 0 is always
+ * the root player.
+ */
+export function levelPlayerAt(
+    rootPlayer: GamePlayer,
+    levelPlayers: readonly (GamePlayer | null | undefined)[] | undefined,
+    depth: number,
+): GamePlayer {
+    if (depth === 0) return rootPlayer;
+    const chosen = levelPlayers?.[depth];
+    if (chosen === 'max' || chosen === 'min') return chosen;
+    return depth % 2 === 0 ? rootPlayer : otherPlayer(rootPlayer);
+}
+
+/** Deepest level in the tree (root = 0); -1 for an empty tree. */
+export function gameTreeMaxDepth(tree: CustomTreeModel): number {
+    let maxDepth = -1;
+    const walk = (node: CustomTreeNode, depth: number) => {
+        maxDepth = Math.max(maxDepth, depth);
+        for (const childId of node.childrenIds) {
+            const child = getCustomNode(tree, childId);
+            if (child) walk(child, depth + 1);
+        }
+    };
+    for (const rootId of rootsOf(tree)) {
+        const root = getCustomNode(tree, rootId);
+        if (root) walk(root, 0);
+    }
+    return maxDepth;
 }
 
 /**
@@ -117,6 +153,7 @@ export function runCustomGameTree(
     tree: CustomTreeModel,
     algorithm: CustomGameAlgorithm,
     rootPlayer: GamePlayer,
+    levelPlayers?: readonly (GamePlayer | null | undefined)[],
 ): CustomGameRun {
     const roots = rootsOf(tree);
     if (roots.length === 0) {
@@ -148,14 +185,19 @@ export function runCustomGameTree(
 
     const playerById: Record<CustomTreeNodeId, GamePlayer> = {};
     const depthById: Record<CustomTreeNodeId, number> = {};
-    const assignLevels = (node: CustomTreeNode, player: GamePlayer, depth: number) => {
-        playerById[node.id] = player;
+    const assignLevels = (node: CustomTreeNode, depth: number) => {
+        playerById[node.id] = levelPlayerAt(rootPlayer, levelPlayers, depth);
         depthById[node.id] = depth;
         for (const child of gameChildrenInOrder(tree, node)) {
-            assignLevels(child, otherPlayer(player), depth + 1);
+            assignLevels(child, depth + 1);
         }
     };
-    assignLevels(root, rootPlayer, 0);
+    assignLevels(root, 0);
+    const maxDepth = Math.max(0, ...Object.values(depthById));
+    const resolvedLevelPlayers = Array.from(
+        { length: maxDepth + 1 },
+        (_, depth) => levelPlayerAt(rootPlayer, levelPlayers, depth),
+    );
 
     const totalLeaves = tree.nodes.filter((node) => node.childrenIds.length === 0).length;
     const values: Record<CustomTreeNodeId, number> = {};
@@ -337,6 +379,7 @@ export function runCustomGameTree(
             totalLeaves,
             playerById,
             depthById,
+            levelPlayers: resolvedLevelPlayers,
         },
     };
 }
