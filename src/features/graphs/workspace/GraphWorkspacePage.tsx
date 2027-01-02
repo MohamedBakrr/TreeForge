@@ -1,7 +1,8 @@
-import { ArrowLeft, BookOpen, Copy, Eraser, Flag, Hand, ListTree, MousePointer2, Network, Play, Plus, RotateCcw, Shapes, Spline, Trash2, TreeDeciduous, Waypoints } from 'lucide-react';
+import { ArrowLeft, BookOpen, Copy, Eraser, Flag, Hand, ListTree, MousePointer2, Network, Play, Plus, RotateCcw, Spline, Trash2, TreeDeciduous, Waypoints } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { RepositoryLink } from '../../../app/RepositoryLink';
+import { WorkspaceNavIcons } from '../../../app/WorkspaceNavIcons';
 import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
 import { OutputPanel, OutputPanelToggle, OutputSection, TraceList } from '../../../app/OutputPanel';
 import { OUTPUT_PANEL_WIDTH, SETTINGS_PANEL_WIDTH, useResizablePanel, workspaceGridStyle } from '../../../app/panelResize';
@@ -696,8 +697,7 @@ export function GraphWorkspacePage() {
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-1 sm:gap-2">
                     <Link to="/learn" aria-label="Learn" data-tip="Learn" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/bst" aria-label="Tree workspace" data-tip="Tree workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/custom" aria-label="My own tree" data-tip="My own tree" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><Shapes aria-hidden="true" size={17} /></Link>
+                    <WorkspaceNavIcons current="graphs" />
                     <ShortcutsHelpButton onClick={() => setHelpOpen(true)} />
                     <RepositoryLink />
                 </nav>

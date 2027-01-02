@@ -10,7 +10,6 @@ import {
     Info,
     ListTree,
     MousePointer2,
-    Network,
     Play,
     Plus,
     RotateCcw,
@@ -18,12 +17,12 @@ import {
     Shapes,
     Spline,
     Trash2,
-    TreeDeciduous,
     Unlink,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SeoHead } from '../../../app/SeoHead';
 import { RepositoryLink } from '../../../app/RepositoryLink';
+import { WorkspaceNavIcons } from '../../../app/WorkspaceNavIcons';
 import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
 import { OutputPanel, OutputPanelToggle, OutputSection, TraceList, TracePlaybackControls } from '../../../app/OutputPanel';
 import { OUTPUT_PANEL_WIDTH, SETTINGS_PANEL_WIDTH, useResizablePanel, workspaceGridStyle } from '../../../app/panelResize';
@@ -647,8 +646,7 @@ export function CustomTreeWorkspacePage() {
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-3 sm:gap-5">
                     <Link to="/learn" aria-label="Learn" data-tip="Learn" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/bst" aria-label="Tree workspace" data-tip="Tree workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/graphs" aria-label="Graph workspace" data-tip="Graph workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><Network aria-hidden="true" size={17} /></Link>
+                    <WorkspaceNavIcons current="custom" />
                     <ShortcutsHelpButton onClick={() => setHelpOpen(true)} />
                     <RepositoryLink />
                 </nav>

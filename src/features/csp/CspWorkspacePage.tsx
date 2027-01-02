@@ -19,12 +19,12 @@ import {
     Shapes,
     Spline,
     Trash2,
-    TreeDeciduous,
     X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SeoHead } from '../../app/SeoHead';
 import { RepositoryLink } from '../../app/RepositoryLink';
+import { WorkspaceNavIcons } from '../../app/WorkspaceNavIcons';
 import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../app/SettingsPanel';
 import {
     OutputPanel,
@@ -436,8 +436,7 @@ export function CspWorkspacePage() {
                 </div>
                 <nav aria-label="Main navigation" className="flex shrink-0 items-center gap-3 sm:gap-5">
                     <Link to="/learn/csp" aria-label="CSP lesson" data-tip="CSP lesson" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/bst" aria-label="Tree workspace" data-tip="Tree workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
-                    <Link to="/workspace/graphs" aria-label="Graph workspace" data-tip="Graph workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><Network aria-hidden="true" size={17} /></Link>
+                    <WorkspaceNavIcons current="csp" />
                     <ShortcutsHelpButton onClick={() => setHelpOpen(true)} />
                     <RepositoryLink />
                 </nav>
