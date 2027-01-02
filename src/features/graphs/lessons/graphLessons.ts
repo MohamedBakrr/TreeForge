@@ -432,7 +432,7 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
                 'Watch the tie between A and C resolve leftmost: the chosen line is R → A → A3.',
                 'Switch Tree to “Early strength prunes whole subtrees”, keep Minimax, and note the root value 5.',
                 'Remember that value — the next lesson reaches it while reading only 5 of 8 leaves.',
-                'Have an exam tree of your own? Build it in Build your own tree (/workspace/custom): leaf values are the utilities, set each level to MAX or MIN in the Game tree section (alternating from the root by default), then run Minimax.',
+                'Have an exam tree of your own? Build it in Build your own tree (/workspace/custom): nodes start empty and only leaf values are the utilities, set each level to MAX or MIN in the Game tree section (alternating from the root by default), then run Minimax.',
             ],
         },
         takeaways: [

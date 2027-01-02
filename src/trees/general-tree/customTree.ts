@@ -24,7 +24,12 @@ export type CustomTreeNodeId = string;
 
 export interface CustomTreeNode {
     id: CustomTreeNodeId;
-    /** Display value: free text or a number typed as text. Never empty. */
+    /**
+     * Display value: free text or a number typed as text. May be empty:
+     * game-tree nodes start blank and only leaves carry a utility, so an
+     * empty value means "not set yet" (internal game node, or a leaf
+     * still waiting for its number).
+     */
     value: string;
     parentId: CustomTreeNodeId | null;
     /** Child order is insertion order (left to right on the canvas). */
@@ -153,14 +158,20 @@ export function rootsOf(tree: CustomTreeModel): CustomTreeNodeId[] {
     return roots;
 }
 
+/** Trimmed value, empty allowed (blank node); null only when too long. */
 function normalizeValue(raw: string): string | null {
     const value = raw.trim();
-    if (!value || value.length > MAX_CUSTOM_VALUE_LENGTH) return null;
+    if (value.length > MAX_CUSTOM_VALUE_LENGTH) return null;
     return value;
 }
 
 function valueError(): { ok: false; error: string } {
-    return { ok: false, error: `Enter a value of 1–${MAX_CUSTOM_VALUE_LENGTH} characters.` };
+    return { ok: false, error: `Enter a value of at most ${MAX_CUSTOM_VALUE_LENGTH} characters.` };
+}
+
+/** Human-readable node name for messages; blank nodes read as “(empty)”. */
+export function customNodeLabel(value: string): string {
+    return value.trim() ? value : '(empty)';
 }
 
 function cloneNodes(tree: CustomTreeModel): Map<CustomTreeNodeId, CustomTreeNode> {
@@ -645,7 +656,7 @@ export function traverseCustomTree(
     const steps: CustomTreeStep[] = entries.map((entry, index) => ({
         nodeId: entry.nodeId,
         value: values[index],
-        message: `Visit ${values[index]} (${index + 1} of ${nodeIds.length}).`,
+        message: `Visit ${customNodeLabel(values[index])} (${index + 1} of ${nodeIds.length}).`,
         ...(entry.frontier ? { frontier: entry.frontier, frontierKind: entry.frontierKind } : {}),
     }));
     return { order, nodeIds, values, steps };
@@ -689,7 +700,7 @@ export function searchCustomTree(
                 value: node.value,
                 message: matches
                     ? `Found ${target} after ${visitedNodeIds.length} comparison${visitedNodeIds.length === 1 ? '' : 's'}.`
-                    : `Compare ${target} with ${node.value} — no match, ${SEARCH_SCAN_PHRASES[method]}.`,
+                    : `Compare ${target} with ${customNodeLabel(node.value)} — no match, ${SEARCH_SCAN_PHRASES[method]}.`,
                 ...(entry.frontier
                     ? { frontier: entry.frontier, frontierKind: entry.frontierKind }
                     : {}),

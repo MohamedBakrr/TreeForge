@@ -511,7 +511,7 @@ export function CustomTreeCanvas({
                                             strokeWidth={16}
                                             role="button"
                                             tabIndex={0}
-                                            aria-label={`Detach ${child?.value ?? 'node'} from ${node.value}`}
+                                            aria-label={`Detach ${child?.value || 'empty node'} from ${node.value || 'empty node'}`}
                                             className="cursor-pointer outline-none"
                                             onPointerDown={(event) => {
                                                 event.stopPropagation();
@@ -525,7 +525,7 @@ export function CustomTreeCanvas({
                                                 }
                                             }}
                                         >
-                                            <title>{`Detach ${child?.value ?? ''} from ${node.value}`}</title>
+                                            <title>{`Detach ${child?.value || '(empty)'} from ${node.value || '(empty)'}`}</title>
                                         </line>
                                     )}
                                 </g>
@@ -594,10 +594,12 @@ export function CustomTreeCanvas({
                     const isActive = node.id === activeNodeId;
                     const isVisited = visitedNodeIds?.has(node.id) ?? false;
                     const gameValue = gameOverlay?.values[node.id];
-                    const rawDisplay = gameValue !== undefined && node.childrenIds.length > 0
-                        ? (node.value === String(gameValue) || Number.isFinite(Number(node.value))
-                            ? String(gameValue)
-                            : `${node.value} = ${gameValue}`)
+                    // Game tree: internal nodes are empty — show nothing
+                    // until the run backs a value up into them, then that
+                    // computed value (never a stored label). Leaves show
+                    // their utility.
+                    const rawDisplay = gameOverlay && node.childrenIds.length > 0
+                        ? (gameValue !== undefined ? String(gameValue) : '')
                         : node.value;
                     const display = rawDisplay.length > 12 ? `${rawDisplay.slice(0, 11)}…` : rawDisplay;
                     const pillWidth = Math.max(48, display.length * 8.5 + 24);
@@ -619,7 +621,7 @@ export function CustomTreeCanvas({
                             transform={`translate(${position.x} ${position.y})`}
                             role="button"
                             tabIndex={0}
-                            aria-label={`Select node ${node.value}${isRoot ? ' (root)' : ''}${isPruned ? ' (pruned)' : ''}`}
+                            aria-label={`Select node ${node.value || '(empty)'}${isRoot ? ' (root)' : ''}${isPruned ? ' (pruned)' : ''}`}
                             aria-pressed={isSelected}
                             className="cursor-grab outline-none focus-visible:drop-shadow-[0_0_3px_rgba(196,255,104,0.8)] active:cursor-grabbing"
                             onDoubleClick={(event) => {
@@ -713,7 +715,7 @@ export function CustomTreeCanvas({
                                 }
                             }}
                         >
-                            <title>{node.value}</title>
+                            <title>{node.value || '(empty node — double-click to set a value)'}</title>
                             {isRoot && (
                                 <text
                                     y={-30}

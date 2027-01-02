@@ -13,6 +13,14 @@ function node(
 }
 
 describe('custom game tree (minimax / alpha-beta)', () => {
+    it('exam preset: internal nodes empty, only leaves carry utilities', () => {
+        const tree = examAlphaBetaTree();
+        for (const node of tree.nodes) {
+            if (node.childrenIds.length > 0) expect(node.value).toBe('');
+            else expect(Number.isFinite(Number(node.value))).toBe(true);
+        }
+    });
+
     it('solves the exam image tree: root 11, α = 11, β = +∞, red branches pruned', () => {
         const run = runCustomGameTree(examAlphaBetaTree(), 'alpha-beta', 'max');
         expect(run.ok).toBe(true);
@@ -140,6 +148,45 @@ describe('custom game tree (minimax / alpha-beta)', () => {
         if (!badRun.ok) {
             expect(badRun.error).toContain('“hello”');
             expect(badRun.error).toContain('“world”');
+        }
+
+        // Empty leaves are not utility 0: they are grouped and named as
+        // still empty, alongside any non-numeric leaves.
+        const emptyLeaves: CustomTreeModel = {
+            rootId: 'r',
+            nodes: [
+                node('r', '', null, ['a', 'b', 'c']),
+                node('a', '', 'r', []),
+                node('b', '  ', 'r', []),
+                node('c', 'hello', 'r', []),
+            ],
+        };
+        const emptyRun = runCustomGameTree(emptyLeaves, 'alpha-beta', 'max');
+        expect(emptyRun.ok).toBe(false);
+        if (!emptyRun.ok) {
+            expect(emptyRun.error).toMatch(/2 leaves are still empty/);
+            expect(emptyRun.error).toContain('“hello”');
+            expect(emptyRun.error).toMatch(/internal nodes stay empty/);
+        }
+
+        // Blank internal nodes with numeric leaves solve normally.
+        const blankInternal: CustomTreeModel = {
+            rootId: 'r',
+            nodes: [
+                node('r', '', null, ['a', 'b']),
+                node('a', '', 'r', ['a1', 'a2']),
+                node('b', '', 'r', ['b1', 'b2']),
+                node('a1', '3', 'a', []),
+                node('a2', '5', 'a', []),
+                node('b1', '2', 'b', []),
+                node('b2', '9', 'b', []),
+            ],
+        };
+        const blankRun = runCustomGameTree(blankInternal, 'alpha-beta', 'max');
+        expect(blankRun.ok).toBe(true);
+        if (blankRun.ok) {
+            expect(blankRun.result.rootValue).toBe(3);
+            expect(blankRun.result.steps[blankRun.result.steps.length - 1]?.message).toMatch(/best move → 3/);
         }
     });
 

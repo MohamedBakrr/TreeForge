@@ -242,6 +242,23 @@ describe('CustomTreeWorkspacePage', () => {
             .toBe('true');
     });
 
+    it('adds an empty child with no value typed (game-tree style), leaves get values later', () => {
+        renderPage();
+        // No value typed: the new node is born empty, not auto-numbered.
+        fireEvent.click(screen.getByRole('button', { name: 'Add child to 10' }));
+        expect(screen.getByRole('button', { name: 'Select node (empty)' })).toBeTruthy();
+        expect(screen.getByText(/8 nodes/)).toBeTruthy();
+        // It persists as an empty value for the next visit.
+        expect(window.localStorage.getItem('treeforge:custom-tree:v1')).toContain('"value":""');
+        // Double-click sets the leaf utility.
+        fireEvent.doubleClick(screen.getByRole('button', { name: 'Select node (empty)' }));
+        const input = screen.getByLabelText('Node name') as HTMLInputElement;
+        expect(input.value).toBe('');
+        fireEvent.change(input, { target: { value: '42' } });
+        fireEvent.submit(screen.getByTestId('rename-popover'));
+        expect(screen.getByRole('button', { name: 'Select node 42' })).toBeTruthy();
+    });
+
     it('double-click renames a node in place', () => {
         renderPage();
         fireEvent.doubleClick(screen.getByRole('button', { name: 'Select node 20' }));

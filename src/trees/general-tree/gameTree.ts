@@ -170,16 +170,29 @@ export function runCustomGameTree(
         return { ok: false, error: 'This tree is too large to solve step by step (over 2000 nodes).' };
     }
 
-    // Leaves must carry numeric utilities; internal labels are ignored.
-    const badLeaves = tree.nodes.filter(
-        (node) => node.childrenIds.length === 0
-            && !Number.isFinite(Number(node.value.trim())),
+    // Leaves must carry numeric utilities; internal nodes stay empty
+    // (their labels, if any from traversal building, are ignored).
+    // An empty leaf is NOT utility 0 — it still needs its number.
+    const leaves = tree.nodes.filter((node) => node.childrenIds.length === 0);
+    const emptyLeaves = leaves.filter((node) => node.value.trim() === '');
+    const badLeaves = leaves.filter(
+        (node) => node.value.trim() !== '' && !Number.isFinite(Number(node.value.trim())),
     );
-    if (badLeaves.length > 0) {
-        const names = badLeaves.map((node) => `“${node.value}”`).join(', ');
+    if (emptyLeaves.length > 0 || badLeaves.length > 0) {
+        const parts: string[] = [];
+        if (emptyLeaves.length > 0) {
+            parts.push(
+                `${emptyLeaves.length} ${emptyLeaves.length === 1 ? 'leaf is' : 'leaves are'} still empty`,
+            );
+        }
+        if (badLeaves.length > 0) {
+            parts.push(
+                `${badLeaves.length === 1 ? 'this leaf is' : 'these leaves are'} not a number: ${badLeaves.map((node) => `“${node.value}”`).join(', ')}`,
+            );
+        }
         return {
             ok: false,
-            error: `Leaf values must be numbers (the utility). Fix ${badLeaves.length === 1 ? 'this leaf' : 'these leaves'}: ${names}. Double-click a leaf to rename it.`,
+            error: `Only leaves carry a value, and it must be a number (the utility) — ${parts.join('; ')}. Double-click each leaf to set its utility; internal nodes stay empty.`,
         };
     }
 
@@ -298,7 +311,7 @@ export function runCustomGameTree(
                     pushStep(
                         'prune',
                         node,
-                        `α = ${formatBound(currentAlpha)} ≥ β = ${formatBound(currentBeta)} at this ${playerLabel(player)} node — prune ${skipped.length === 1 ? 'the remaining branch' : `the ${skipped.length} remaining branches`} ✂ (${skipped.map((skippedNode) => skippedNode.value).join(', ')}): ${skipped.length === 1 ? 'it' : 'they'} cannot change any decision above.`,
+                        `α = ${formatBound(currentAlpha)} ≥ β = ${formatBound(currentBeta)} at this ${playerLabel(player)} node — prune ${skipped.length === 1 ? 'the remaining branch' : `the ${skipped.length} remaining branches`} ✂: ${skipped.length === 1 ? 'it' : 'they'} cannot change any decision above.`,
                         skipped.map((skippedNode) => skippedNode.id),
                     );
                     break;
@@ -347,14 +360,16 @@ export function runCustomGameTree(
         current = next;
     }
     const bestChildId = bestPathIds[1] ?? null;
-    const bestChild = bestChildId ? getCustomNode(tree, bestChildId) : null;
+    // Internal nodes are empty, so name the best move by its backed-up
+    // value (the highlighted branch), not by a label it does not have.
+    const bestMoveNote = bestChildId ? `, best move → ${values[bestChildId]}` : '';
 
     pushStep(
         'done',
         root,
         algorithm === 'alpha-beta'
-            ? `Done: root value ${rootValue}${bestChild ? `, best move → ${bestChild.value}` : ''}. Final α = ${formatBound(bounds[root.id]?.alpha ?? Number.NEGATIVE_INFINITY)}, β = ${formatBound(bounds[root.id]?.beta ?? Number.POSITIVE_INFINITY)}. Read ${evaluatedLeaves} of ${totalLeaves} leaves; pruned ${prunedTops.length} branch${prunedTops.length === 1 ? '' : 'es'} ✂. Same answer as minimax.`
-            : `Done: root value ${rootValue}${bestChild ? `, best move → ${bestChild.value}` : ''}. Read all ${totalLeaves} leaves — minimax never prunes.`,
+            ? `Done: root value ${rootValue}${bestMoveNote}. Final α = ${formatBound(bounds[root.id]?.alpha ?? Number.NEGATIVE_INFINITY)}, β = ${formatBound(bounds[root.id]?.beta ?? Number.POSITIVE_INFINITY)}. Read ${evaluatedLeaves} of ${totalLeaves} leaves; pruned ${prunedTops.length} branch${prunedTops.length === 1 ? '' : 'es'} ✂. Same answer as minimax.`
+            : `Done: root value ${rootValue}${bestMoveNote}. Read all ${totalLeaves} leaves — minimax never prunes.`,
     );
 
     return {
@@ -387,9 +402,9 @@ export function runCustomGameTree(
 /**
  * The exact game tree from Mohamed's exam image (CS 540-2, Fall 2019,
  * problem 1b): root MAX, children left to right, leaf utilities as
- * drawn. Internal labels carry the backed-up values shown in the
- * image (the pruned MAX node is blank there, labelled “?” here), so
- * the loaded tree looks like the question before you run it.
+ * drawn. Internal nodes are empty — only leaves carry a value — so
+ * the loaded tree looks like the question before you solve it; the
+ * backed-up values appear during the run.
  * Alpha-beta on it: root 11, α = 11, β = +∞, pruned branch tops are
  * the red branches in the image (12 under the middle MIN, 8, 12,
  * the blank MAX subtree, and 5 + 7 under the 2).
@@ -404,20 +419,20 @@ export function examAlphaBetaTree(): CustomTreeModel {
     }
     const leaf = (id: string, value: string, x: number, y: number): Spec => ({ id, value, x, y });
     const spec: Spec = {
-        id: 'exam-root', value: '11', x: 600, y: 60,
+        id: 'exam-root', value: '', x: 600, y: 60,
         children: [
             {
-                id: 'exam-a', value: '11', x: 220, y: 190,
+                id: 'exam-a', value: '', x: 220, y: 190,
                 children: [
                     {
-                        id: 'exam-a1', value: '13', x: 90, y: 320,
+                        id: 'exam-a1', value: '', x: 90, y: 320,
                         children: [leaf('exam-a1a', '4', 40, 450), leaf('exam-a1b', '13', 155, 450)],
                     },
                     {
-                        id: 'exam-a2', value: '11', x: 300, y: 320,
+                        id: 'exam-a2', value: '', x: 300, y: 320,
                         children: [
                             {
-                                id: 'exam-a2a', value: '5', x: 255, y: 450,
+                                id: 'exam-a2a', value: '', x: 255, y: 450,
                                 children: [leaf('exam-a2a1', '5', 215, 580), leaf('exam-a2a2', '10', 310, 580)],
                             },
                             leaf('exam-a2b', '11', 385, 450),
@@ -427,18 +442,18 @@ export function examAlphaBetaTree(): CustomTreeModel {
                 ],
             },
             {
-                id: 'exam-b', value: '9', x: 620, y: 190,
+                id: 'exam-b', value: '', x: 620, y: 190,
                 children: [
                     {
-                        id: 'exam-b1', value: '9', x: 605, y: 320,
+                        id: 'exam-b1', value: '', x: 605, y: 320,
                         children: [
                             {
-                                id: 'exam-b1a', value: '1', x: 515, y: 450,
+                                id: 'exam-b1a', value: '', x: 515, y: 450,
                                 children: [leaf('exam-b1a1', '1', 475, 580), leaf('exam-b1a2', '8', 560, 580)],
                             },
                             leaf('exam-b1b', '9', 625, 450),
                             {
-                                id: 'exam-b1c', value: '6', x: 725, y: 450,
+                                id: 'exam-b1c', value: '', x: 725, y: 450,
                                 children: [leaf('exam-b1c1', '6', 685, 580), leaf('exam-b1c2', '12', 775, 580)],
                             },
                         ],
@@ -447,15 +462,15 @@ export function examAlphaBetaTree(): CustomTreeModel {
                 ],
             },
             {
-                id: 'exam-c', value: '10', x: 955, y: 190,
+                id: 'exam-c', value: '', x: 955, y: 190,
                 children: [
                     {
-                        id: 'exam-c1', value: '10', x: 870, y: 320,
+                        id: 'exam-c1', value: '', x: 870, y: 320,
                         children: [
                             leaf('exam-c1a', '10', 800, 450),
                             leaf('exam-c1b', '8', 880, 450),
                             {
-                                id: 'exam-c1c', value: '2', x: 965, y: 450,
+                                id: 'exam-c1c', value: '', x: 965, y: 450,
                                 children: [
                                     leaf('exam-c1c1', '2', 915, 580),
                                     leaf('exam-c1c2', '5', 985, 580),
@@ -465,7 +480,7 @@ export function examAlphaBetaTree(): CustomTreeModel {
                         ],
                     },
                     {
-                        id: 'exam-c2', value: '?', x: 1045, y: 320,
+                        id: 'exam-c2', value: '', x: 1045, y: 320,
                         children: [leaf('exam-c2a', '7', 1025, 450), leaf('exam-c2b', '4', 1115, 450)],
                     },
                 ],
