@@ -324,6 +324,7 @@
     .tf-icon-btn:hover:not(:disabled){ background:rgb(255 255 255 / 7%); color:var(--color-text-primary); }
     .tf-icon-btn:disabled{ opacity:.35; }
     .tf-icon-btn[aria-pressed="true"]{ background:rgb(196 255 104 / 15%); color:var(--color-accent-lime); }
+    .tf-icon-btn-active{ background:rgb(196 255 104 / 15%); color:var(--color-accent-lime); }
     .tf-icon-btn-primary{ background:var(--color-accent-lime); color:var(--color-main-bg); }
     .tf-icon-btn-primary:hover:not(:disabled){ background:var(--color-accent-lime-hover); color:var(--color-main-bg); }
     .tf-field { display:flex; align-items:center; gap:.5rem; font-size:.8125rem; color:var(--color-text-secondary); }
