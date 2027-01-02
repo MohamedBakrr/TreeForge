@@ -16,6 +16,8 @@ import {
     Search,
     Shapes,
     Spline,
+    Swords,
+    GraduationCap,
     Trash2,
     Unlink,
 } from 'lucide-react';
@@ -51,7 +53,15 @@ import {
     subtreeIds,
     traverseCustomTree,
 } from '../../../trees/general-tree/customTree';
-import { CustomTreeCanvas, CustomTreeTool } from '../CustomTreeCanvas';
+import { CustomTreeCanvas, CustomTreeTool, type CustomTreeGameOverlay } from '../CustomTreeCanvas';
+import {
+    CustomGameAlgorithm,
+    CustomGameResult,
+    GamePlayer,
+    examAlphaBetaTree,
+    formatBound,
+    runCustomGameTree,
+} from '../../../trees/general-tree/gameTree';
 import { readCustomTree, writeCustomTree } from '../customTreeStorage';
 import {
     boolOr,
@@ -87,6 +97,12 @@ type RunState =
         values: string[];
     }
     | {
+        kind: 'game';
+        algorithm: CustomGameAlgorithm;
+        result: CustomGameResult;
+        steps: CustomGameResult['steps'];
+    }
+    | {
         kind: 'search';
         method: CustomTraversalOrder;
         target: string;
@@ -108,6 +124,8 @@ interface CustomUiState {
     selectedNodeIds: CustomTreeNodeId[];
     traversalOrder: CustomTraversalOrder;
     searchMethod: CustomTraversalOrder;
+    gameAlgorithm: CustomGameAlgorithm;
+    rootPlayer: GamePlayer;
     searchValue: string;
     tool: CustomTreeTool;
     settingsOpen: boolean;
@@ -122,6 +140,8 @@ function readCustomUi(tree: CustomTreeModel): CustomUiState {
         selectedNodeIds: tree.rootId ? [tree.rootId] : [],
         traversalOrder: 'bfs',
         searchMethod: 'bfs',
+        gameAlgorithm: 'alpha-beta',
+        rootPlayer: 'max',
         searchValue: '',
         tool: 'move',
         settingsOpen: defaultSettingsOpen(),
@@ -139,6 +159,8 @@ function readCustomUi(tree: CustomTreeModel): CustomUiState {
             selectedNodeIds: stringArray(value.selectedNodeIds).filter((id) => ids.has(id)),
             traversalOrder: oneOf(value.traversalOrder, TRAVERSAL_ORDERS) ?? fallback.traversalOrder,
             searchMethod: oneOf(value.searchMethod, TRAVERSAL_ORDERS) ?? fallback.searchMethod,
+            gameAlgorithm: oneOf(value.gameAlgorithm, ['minimax', 'alpha-beta'] as const) ?? fallback.gameAlgorithm,
+            rootPlayer: oneOf(value.rootPlayer, ['max', 'min'] as const) ?? fallback.rootPlayer,
             searchValue: typeof value.searchValue === 'string' ? value.searchValue.slice(0, 64) : '',
             tool: oneOf(value.tool, CUSTOM_TOOLS) ?? fallback.tool,
             settingsOpen: boolOr(value.settingsOpen, fallback.settingsOpen),
@@ -218,6 +240,9 @@ export function CustomTreeWorkspacePage() {
     const [searchValue, setSearchValue] = useState(initialUi.searchValue);
     const [searchError, setSearchError] = useState('');
     const [traversalOrder, setTraversalOrder] = useState<CustomTraversalOrder>(initialUi.traversalOrder);
+    const [gameAlgorithm, setGameAlgorithm] = useState<CustomGameAlgorithm>(initialUi.gameAlgorithm);
+    const [rootPlayer, setRootPlayer] = useState<GamePlayer>(initialUi.rootPlayer);
+    const [gameError, setGameError] = useState('');
     const [searchMethod, setSearchMethod] = useState<CustomTraversalOrder>(initialUi.searchMethod);
     const [tool, setTool] = useState<CustomTreeTool>(initialUi.tool);
     const [connectFromId, setConnectFromId] = useState<CustomTreeNodeId | null>(null);
@@ -241,6 +266,21 @@ export function CustomTreeWorkspacePage() {
         [steps, stepIndex],
     );
     const runFinished = run !== null && stepIndex >= steps.length - 1;
+
+    const gameOverlay = useMemo<CustomTreeGameOverlay | null>(() => {
+        if (run?.kind !== 'game' || !currentStep || !('prunedIds' in currentStep)) return null;
+        const step = currentStep as CustomGameResult['steps'][number];
+        return {
+            values: step.values,
+            bounds: step.bounds,
+            prunedIds: new Set(step.prunedIds),
+            prunedTopIds: new Set(run.result.prunedTopIds.filter((id) => step.prunedIds.includes(id))),
+            playerById: run.result.playerById,
+            depthById: run.result.depthById,
+            bestPathIds: new Set(runFinished ? run.result.bestPathIds : []),
+            showBounds: run.algorithm === 'alpha-beta',
+        };
+    }, [run, currentStep, runFinished]);
 
     useEffect(() => {
         if (!isPlaying || stepIndex >= steps.length - 1) return;
@@ -274,6 +314,8 @@ export function CustomTreeWorkspacePage() {
             selectedNodeIds: Array.from(selectedNodeIds),
             traversalOrder,
             searchMethod,
+            gameAlgorithm,
+            rootPlayer,
             searchValue,
             tool,
             settingsOpen,
@@ -282,6 +324,7 @@ export function CustomTreeWorkspacePage() {
         }));
     }, [
         selectedNodeId, selectedNodeIds, traversalOrder, searchMethod,
+        gameAlgorithm, rootPlayer,
         searchValue, tool, settingsOpen, outputOpen, speedMs,
     ]);
 
@@ -615,6 +658,31 @@ export function CustomTreeWorkspacePage() {
         });
     };
 
+    const handleGameRun = () => {
+        const outcome = runCustomGameTree(tree, gameAlgorithm, rootPlayer);
+        if (!outcome.ok) {
+            setGameError(outcome.error);
+            return;
+        }
+        setGameError('');
+        startRun({
+            kind: 'game',
+            algorithm: gameAlgorithm,
+            result: outcome.result,
+            steps: outcome.result.steps,
+        });
+    };
+
+    const handleLoadExamExample = () => {
+        const exam = examAlphaBetaTree();
+        setGameAlgorithm('alpha-beta');
+        setRootPlayer('max');
+        setGameError('');
+        applyTree(exam, exam.rootId);
+        setNotice('Exam game tree loaded (CS 540-2). Run Alpha-beta and compare α/β and the red pruned branches with the question.');
+        showToast('Exam example loaded.', history.undo);
+    };
+
     const moveStep = (direction: -1 | 1) => {
         setIsPlaying(false);
         setStepIndex((index) => Math.min(steps.length - 1, Math.max(0, index + direction)));
@@ -785,6 +853,57 @@ export function CustomTreeWorkspacePage() {
                         )}
                     </SettingsSection>
 
+
+                    <SettingsSection icon={Swords} title="Game tree" name="custom-settings">
+                        <p className="mb-2 text-[13px] leading-5 text-text-muted">
+                            Exam-style game tree: levels alternate MAX / MIN from the root,
+                            children are visited left to right as drawn, and leaf values are
+                            the utilities (numbers). Internal values are backed up for you.
+                            Build it with the canvas tools, double-click leaves to set utilities.
+                        </p>
+                        <label htmlFor="custom-game-algorithm" className="sr-only">Choose game algorithm</label>
+                        <select
+                            id="custom-game-algorithm"
+                            value={gameAlgorithm}
+                            onChange={(event) => setGameAlgorithm(event.target.value as CustomGameAlgorithm)}
+                            className="tf-select mb-2"
+                        >
+                            <option value="alpha-beta">Alpha-beta pruning · α / β, pruned branches in red</option>
+                            <option value="minimax">Minimax · backed-up values, reads every leaf</option>
+                        </select>
+                        <label htmlFor="custom-root-player" className="sr-only">Root player</label>
+                        <select
+                            id="custom-root-player"
+                            value={rootPlayer}
+                            onChange={(event) => setRootPlayer(event.target.value as GamePlayer)}
+                            className="tf-select"
+                        >
+                            <option value="max">Root is MAX</option>
+                            <option value="min">Root is MIN</option>
+                        </select>
+                        {gameError && (
+                            <p role="alert" className="mt-2 text-sm text-error">{gameError}</p>
+                        )}
+                        <button
+                            type="button"
+                            onClick={handleGameRun}
+                            disabled={!tree.rootId}
+                            aria-label="Run game tree algorithm"
+                            className="tf-button tf-button-primary mt-2 min-h-10 w-full disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <Play aria-hidden="true" size={15} /> Run {gameAlgorithm === 'alpha-beta' ? 'alpha-beta' : 'minimax'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleLoadExamExample}
+                            aria-label="Load exam alpha-beta example"
+                            title="Load the CS 540-2 exam game tree"
+                            className="tf-button tf-button-secondary mt-2 min-h-10 w-full"
+                        >
+                            <GraduationCap aria-hidden="true" size={15} /> Exam example (α-β)
+                        </button>
+                    </SettingsSection>
+
                     <SettingsSection icon={Search} title="Search" name="custom-settings">
                         <label htmlFor="custom-search-method" className="sr-only">Choose search method</label>
                         <select
@@ -862,7 +981,9 @@ export function CustomTreeWorkspacePage() {
                             {run
                                 ? run.kind === 'search'
                                     ? `SEARCH / ${run.method.toUpperCase()}`
-                                    : `${run.order} traversal`
+                                    : run.kind === 'game'
+                                        ? run.algorithm === 'alpha-beta' ? 'ALPHA-BETA · α ≥ β PRUNES' : 'MINIMAX'
+                                        : `${run.order} traversal`
                                 : tool === 'add-node'
                                     ? 'click to place a node'
                                     : tool === 'connect'
@@ -929,6 +1050,10 @@ export function CustomTreeWorkspacePage() {
                                 selectedNodeIds={selectedNodeIds}
                                 activeNodeId={currentStep?.nodeId ?? null}
                                 visitedNodeIds={visitedNodeIds}
+                                gameOverlay={gameOverlay}
+                                legendText={run?.kind === 'game'
+                                    ? 'Levels alternate MAX / MIN · children left to right · α/β beside each explored node · red ✂ branches are pruned'
+                                    : undefined}
                                 onNodeSelect={handleSelect}
                                 onSelectionChange={handleSelectionChange}
                                 onDeleteSelected={handleDeleteSelected}
@@ -990,7 +1115,7 @@ export function CustomTreeWorkspacePage() {
                     >
                         {!run ? (
                             <p className="text-[13px] text-text-muted">
-                                Run a search or traversal and its output lands here.
+                                Run a search, traversal, or game tree (minimax / alpha-beta) and its output lands here.
                             </p>
                         ) : (
                             <>
@@ -1040,6 +1165,34 @@ export function CustomTreeWorkspacePage() {
                                         <p className="mt-2 text-sm text-text-secondary">
                                             {run.comparisons} comparison{run.comparisons === 1 ? '' : 's'} via {SEARCH_METHOD_LABELS[run.method]}:
                                             {' '}{run.visitedValues.join(' → ')}
+                                        </p>
+                                    </div>
+                                )}
+                                {run.kind === 'game' && currentStep && 'bounds' in currentStep && run.algorithm === 'alpha-beta' && (
+                                    <div className="mt-3">
+                                        <p className="tf-eyebrow">ROOT α / β SO FAR</p>
+                                        <p className="mt-2 font-mono text-sm text-text-secondary">
+                                            α = {formatBound((currentStep as CustomGameResult['steps'][number]).bounds[run.result.rootId]?.alpha ?? Number.NEGATIVE_INFINITY)}
+                                            {' · '}β = {formatBound((currentStep as CustomGameResult['steps'][number]).bounds[run.result.rootId]?.beta ?? Number.POSITIVE_INFINITY)}
+                                        </p>
+                                    </div>
+                                )}
+                                {runFinished && run.kind === 'game' && (
+                                    <div className="mt-3" role="status">
+                                        <p className="tf-eyebrow">{run.algorithm === 'alpha-beta' ? 'ALPHA-BETA RESULT' : 'MINIMAX RESULT'}</p>
+                                        <p className="mt-2 text-base font-semibold text-accent-lime">
+                                            Root value {run.result.rootValue}
+                                            {run.result.bestChildId
+                                                ? ` · best move → ${getCustomNode(tree, run.result.bestChildId)?.value ?? ''}`
+                                                : ''}
+                                        </p>
+                                        <p className="mt-2 text-sm text-text-secondary">
+                                            {run.algorithm === 'alpha-beta'
+                                                ? `Final root α = ${formatBound(run.result.finalBounds[run.result.rootId]?.alpha ?? Number.NEGATIVE_INFINITY)}, β = ${formatBound(run.result.finalBounds[run.result.rootId]?.beta ?? Number.POSITIVE_INFINITY)}. Read ${run.result.evaluatedLeaves} of ${run.result.totalLeaves} leaves; pruned ${run.result.prunedTopIds.length} branch${run.result.prunedTopIds.length === 1 ? '' : 'es'} ✂ (red).`
+                                                : `Read all ${run.result.totalLeaves} leaves — minimax never prunes.`}
+                                        </p>
+                                        <p className="mt-2 wrap-break-word font-mono text-sm leading-6 text-text-secondary" aria-label="Best line">
+                                            {run.result.bestPathIds.map((id) => getCustomNode(tree, id)?.value ?? id).join(' → ')}
                                         </p>
                                     </div>
                                 )}
