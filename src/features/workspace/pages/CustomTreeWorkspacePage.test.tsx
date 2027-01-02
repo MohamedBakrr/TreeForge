@@ -222,6 +222,26 @@ describe('CustomTreeWorkspacePage', () => {
         expect((screen.getByLabelText('Root player') as HTMLSelectElement).value).toBe('min');
     });
 
+    it('lets each game level be set MAX or MIN and persists the choice', () => {
+        const first = renderPage();
+        // Default: root MAX, level 1 MIN, level 2 MAX (alternating).
+        expect(screen.getByRole('button', { name: 'Level 1 is MIN' }).getAttribute('aria-pressed'))
+            .toBe('true');
+        // Make level 1 MAX too (MAX, MAX, MAX pattern).
+        fireEvent.click(screen.getByRole('button', { name: 'Level 1 is MAX' }));
+        expect(screen.getByRole('button', { name: 'Level 1 is MAX' }).getAttribute('aria-pressed'))
+            .toBe('true');
+        first.unmount();
+
+        renderPage();
+        expect(screen.getByRole('button', { name: 'Level 1 is MAX' }).getAttribute('aria-pressed'))
+            .toBe('true');
+        // Reset returns to alternating.
+        fireEvent.click(screen.getByRole('button', { name: 'Reset levels to alternating MAX MIN' }));
+        expect(screen.getByRole('button', { name: 'Level 1 is MIN' }).getAttribute('aria-pressed'))
+            .toBe('true');
+    });
+
     it('double-click renames a node in place', () => {
         renderPage();
         fireEvent.doubleClick(screen.getByRole('button', { name: 'Select node 20' }));

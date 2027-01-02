@@ -60,6 +60,8 @@ import {
     GamePlayer,
     examAlphaBetaTree,
     formatBound,
+    gameTreeMaxDepth,
+    levelPlayerAt,
     runCustomGameTree,
 } from '../../../trees/general-tree/gameTree';
 import { readCustomTree, writeCustomTree } from '../customTreeStorage';
@@ -126,6 +128,8 @@ interface CustomUiState {
     searchMethod: CustomTraversalOrder;
     gameAlgorithm: CustomGameAlgorithm;
     rootPlayer: GamePlayer;
+    /** Per-level MAX/MIN overrides (index = depth); null = alternate. */
+    levelPlayers: (GamePlayer | null)[];
     searchValue: string;
     tool: CustomTreeTool;
     settingsOpen: boolean;
@@ -142,6 +146,7 @@ function readCustomUi(tree: CustomTreeModel): CustomUiState {
         searchMethod: 'bfs',
         gameAlgorithm: 'alpha-beta',
         rootPlayer: 'max',
+        levelPlayers: [],
         searchValue: '',
         tool: 'move',
         settingsOpen: defaultSettingsOpen(),
@@ -161,6 +166,11 @@ function readCustomUi(tree: CustomTreeModel): CustomUiState {
             searchMethod: oneOf(value.searchMethod, TRAVERSAL_ORDERS) ?? fallback.searchMethod,
             gameAlgorithm: oneOf(value.gameAlgorithm, ['minimax', 'alpha-beta'] as const) ?? fallback.gameAlgorithm,
             rootPlayer: oneOf(value.rootPlayer, ['max', 'min'] as const) ?? fallback.rootPlayer,
+            levelPlayers: Array.isArray(value.levelPlayers)
+                ? value.levelPlayers.slice(0, 64).map(
+                    (entry) => oneOf(entry, ['max', 'min'] as const) ?? null,
+                )
+                : [],
             searchValue: typeof value.searchValue === 'string' ? value.searchValue.slice(0, 64) : '',
             tool: oneOf(value.tool, CUSTOM_TOOLS) ?? fallback.tool,
             settingsOpen: boolOr(value.settingsOpen, fallback.settingsOpen),
@@ -242,6 +252,7 @@ export function CustomTreeWorkspacePage() {
     const [traversalOrder, setTraversalOrder] = useState<CustomTraversalOrder>(initialUi.traversalOrder);
     const [gameAlgorithm, setGameAlgorithm] = useState<CustomGameAlgorithm>(initialUi.gameAlgorithm);
     const [rootPlayer, setRootPlayer] = useState<GamePlayer>(initialUi.rootPlayer);
+    const [levelPlayers, setLevelPlayers] = useState<(GamePlayer | null)[]>(initialUi.levelPlayers);
     const [gameError, setGameError] = useState('');
     const [searchMethod, setSearchMethod] = useState<CustomTraversalOrder>(initialUi.searchMethod);
     const [tool, setTool] = useState<CustomTreeTool>(initialUi.tool);
@@ -256,6 +267,9 @@ export function CustomTreeWorkspacePage() {
     const rootNode = tree.rootId ? getCustomNode(tree, tree.rootId) ?? null : null;
     const parentForNewNode = selectedNode ?? rootNode;
     const stats = useMemo(() => customTreeStats(tree), [tree]);
+    const gameMaxDepth = useMemo(() => gameTreeMaxDepth(tree), [tree]);
+    const hasLevelOverrides = levelPlayers.some((entry) => entry !== null && entry !== undefined);
+
     const selectedDepth = selectedNode ? customNodeDepth(tree, selectedNode.id) : null;
     const selectedSubtreeSize = selectedNode ? subtreeIds(tree, selectedNode.id).length : 0;
 
@@ -294,6 +308,30 @@ export function CustomTreeWorkspacePage() {
         setIsPlaying(false);
     };
 
+    // Changing the root player re-derives every level (alternating);
+    // per-level choices are then made on top of that.
+    const handleRootPlayerChange = (player: GamePlayer) => {
+        setRootPlayer(player);
+        setLevelPlayers([]);
+        resetRun();
+    };
+    const handleLevelPlayerChange = (depth: number, player: GamePlayer) => {
+        if (depth === 0) {
+            handleRootPlayerChange(player);
+            return;
+        }
+        setLevelPlayers((current) => {
+            const next = [...current];
+            while (next.length <= depth) next.push(null);
+            next[depth] = player;
+            return next;
+        });
+        resetRun();
+    };
+    const handleToggleLevelPlayer = (depth: number) => {
+        const current = levelPlayerAt(rootPlayer, levelPlayers, depth);
+        handleLevelPlayerChange(depth, current === 'max' ? 'min' : 'max');
+    };
     const applyTree = (next: CustomTreeModel, nextSelectedId: CustomTreeNodeId | null) => {
         setConnectFromId(null);
         setEditorError(null);
@@ -316,6 +354,7 @@ export function CustomTreeWorkspacePage() {
             searchMethod,
             gameAlgorithm,
             rootPlayer,
+            levelPlayers,
             searchValue,
             tool,
             settingsOpen,
@@ -324,7 +363,7 @@ export function CustomTreeWorkspacePage() {
         }));
     }, [
         selectedNodeId, selectedNodeIds, traversalOrder, searchMethod,
-        gameAlgorithm, rootPlayer,
+        gameAlgorithm, rootPlayer, levelPlayers,
         searchValue, tool, settingsOpen, outputOpen, speedMs,
     ]);
 
@@ -659,7 +698,7 @@ export function CustomTreeWorkspacePage() {
     };
 
     const handleGameRun = () => {
-        const outcome = runCustomGameTree(tree, gameAlgorithm, rootPlayer);
+        const outcome = runCustomGameTree(tree, gameAlgorithm, rootPlayer, levelPlayers);
         if (!outcome.ok) {
             setGameError(outcome.error);
             return;
@@ -677,6 +716,7 @@ export function CustomTreeWorkspacePage() {
         const exam = examAlphaBetaTree();
         setGameAlgorithm('alpha-beta');
         setRootPlayer('max');
+        setLevelPlayers([]);
         setGameError('');
         applyTree(exam, exam.rootId);
         setNotice('Exam game tree loaded (CS 540-2). Run Alpha-beta and compare α/β and the red pruned branches with the question.');
@@ -856,10 +896,11 @@ export function CustomTreeWorkspacePage() {
 
                     <SettingsSection icon={Swords} title="Game tree" name="custom-settings">
                         <p className="mb-2 text-[13px] leading-5 text-text-muted">
-                            Exam-style game tree: levels alternate MAX / MIN from the root,
-                            children are visited left to right as drawn, and leaf values are
-                            the utilities (numbers). Internal values are backed up for you.
-                            Build it with the canvas tools, double-click leaves to set utilities.
+                            Exam-style game tree: set each level to MAX or MIN below
+                            (alternating from the root by default), children are visited
+                            left to right as drawn, and leaf values are the utilities
+                            (numbers). Internal values are backed up for you. Build it
+                            with the canvas tools, double-click leaves to set utilities.
                         </p>
                         <label htmlFor="custom-game-algorithm" className="sr-only">Choose game algorithm</label>
                         <select
@@ -875,12 +916,77 @@ export function CustomTreeWorkspacePage() {
                         <select
                             id="custom-root-player"
                             value={rootPlayer}
-                            onChange={(event) => setRootPlayer(event.target.value as GamePlayer)}
+                            onChange={(event) => handleRootPlayerChange(event.target.value as GamePlayer)}
                             className="tf-select"
                         >
                             <option value="max">Root is MAX</option>
                             <option value="min">Root is MIN</option>
                         </select>
+                        {gameMaxDepth >= 0 && (
+                            <div className="mt-2" aria-label="Player for each level">
+                                <div className="mb-1 flex items-center justify-between">
+                                    <span className="font-mono text-[11px] uppercase tracking-wider text-text-muted">
+                                        Levels
+                                    </span>
+                                    {hasLevelOverrides && (
+                                        <button
+                                            type="button"
+                                            onClick={() => { setLevelPlayers([]); resetRun(); }}
+                                            aria-label="Reset levels to alternating MAX MIN"
+                                            title="Reset levels to alternating"
+                                            className="tf-icon-btn !h-6 !w-6"
+                                        >
+                                            <RotateCcw aria-hidden="true" size={13} />
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-2 gap-1">
+                                    {Array.from(
+                                        { length: Math.min(gameMaxDepth, 15) + 1 },
+                                        (_, depth) => {
+                                            const player = levelPlayerAt(rootPlayer, levelPlayers, depth);
+                                            return (
+                                                <div
+                                                    key={depth}
+                                                    className="flex items-center justify-between gap-1 border border-border-main px-1.5 py-1"
+                                                >
+                                                    <span className="font-mono text-[11px] text-text-muted">
+                                                        L{depth}{depth === 0 ? ' root' : ''}
+                                                    </span>
+                                                    <span className="flex" role="group" aria-label={`Level ${depth} player`}>
+                                                        {(['max', 'min'] as const).map((option) => (
+                                                            <button
+                                                                key={option}
+                                                                type="button"
+                                                                aria-pressed={player === option}
+                                                                aria-label={`Level ${depth} is ${option.toUpperCase()}`}
+                                                                onClick={() => handleLevelPlayerChange(depth, option)}
+                                                                className={`px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wider transition-colors ${player === option
+                                                                    ? option === 'max'
+                                                                        ? 'bg-[#c4ff68] text-black'
+                                                                        : 'bg-[#6ee7d8] text-black'
+                                                                    : 'text-text-muted hover:text-text-primary'}`}
+                                                            >
+                                                                {option.toUpperCase()}
+                                                            </button>
+                                                        ))}
+                                                    </span>
+                                                </div>
+                                            );
+                                        },
+                                    )}
+                                </div>
+                                {gameMaxDepth > 15 && (
+                                    <p className="mt-1 text-[12px] text-text-muted">
+                                        Deeper levels alternate from the root.
+                                    </p>
+                                )}
+                                <p className="mt-1 text-[12px] leading-4 text-text-muted">
+                                    Changing the root resets levels to alternating.
+                                    You can also click a MAX / MIN label on the canvas during a run.
+                                </p>
+                            </div>
+                        )}
                         {gameError && (
                             <p role="alert" className="mt-2 text-sm text-error">{gameError}</p>
                         )}
@@ -1051,8 +1157,9 @@ export function CustomTreeWorkspacePage() {
                                 activeNodeId={currentStep?.nodeId ?? null}
                                 visitedNodeIds={visitedNodeIds}
                                 gameOverlay={gameOverlay}
+                                onToggleGameLevel={handleToggleLevelPlayer}
                                 legendText={run?.kind === 'game'
-                                    ? 'Levels alternate MAX / MIN · children left to right · α/β beside each explored node · red ✂ branches are pruned'
+                                    ? 'Each level is MAX or MIN as set in Game tree settings (click a label to flip it) · children left to right · α/β beside each explored node · red ✂ branches are pruned'
                                     : undefined}
                                 onNodeSelect={handleSelect}
                                 onSelectionChange={handleSelectionChange}
