@@ -91,4 +91,18 @@ describe('WorkspacePage settings panel', () => {
         expect(screen.queryByRole('complementary', { name: 'Tree output and trace' })).toBeNull();
         expect(screen.queryByRole('combobox', { name: 'Playback speed' })).toBeNull();
     });
+
+    it('restores traversal choice after a refresh and undoes a reset', () => {
+        const first = renderWorkspace();
+        fireEvent.change(screen.getByLabelText('Choose traversal order'), { target: { value: 'preorder' } });
+        first.unmount();
+
+        renderWorkspace();
+        expect((screen.getByLabelText('Choose traversal order') as HTMLSelectElement).value).toBe('preorder');
+        expect(screen.getByText(/12 nodes/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Reset tree' }));
+        expect(screen.getByText(/0 nodes/)).toBeTruthy();
+        fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+        expect(screen.getByText(/12 nodes/)).toBeTruthy();
+    });
 });

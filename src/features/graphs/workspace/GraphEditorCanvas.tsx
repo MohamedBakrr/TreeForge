@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { Check, Trash2, X } from 'lucide-react';
+import { Check, Copy, CopyPlus, Trash2, X } from 'lucide-react';
 import { GraphEdgeId, GraphModel, GraphNodeId } from '../../../graphs/core/types';
 import { manualF, parseNodeValues, parseWeightInput } from '../../../graphs/weights';
 import { PlaybackState } from '../../../graphs/playback/playback';
@@ -50,12 +50,21 @@ export interface GraphEditorCanvasProps {
     onBackgroundActivate: () => void;
     onSelectionChange?: (selectedIds: Set<GraphNodeId>, primaryId: GraphNodeId | null) => void;
     onDeleteSelected?: () => void;
+    onCopySelected?: () => void;
+    onDuplicateSelected?: () => void;
     onToolChange?: (tool: EditorTool) => void;
     /** Show h=… (or h=?) under every node, e.g. while A* is selected. */
     showHeuristics?: boolean;
     onSetEdgeWeight?: (edgeId: GraphEdgeId, weight: number) => void;
-    /** Commit the node popover: entered g(n) + h(n) together (undefined clears). */
-    onSetNodeValues?: (nodeId: GraphNodeId, values: { gValue: number | undefined; heuristic: number | undefined }) => void;
+    /**
+     * Commit the node popover: name + g(n) + h(n) together (undefined
+     * clears a value). Return an error message to keep the popover open
+     * (e.g. duplicate name), or null on success.
+     */
+    onSetNodeValues?: (
+        nodeId: GraphNodeId,
+        values: { label: string; gValue: number | undefined; heuristic: number | undefined },
+    ) => string | null;
 }
 
 export const EDITOR_WIDTH = 900;
@@ -113,6 +122,8 @@ export function GraphEditorCanvas({
     onBackgroundActivate,
     onSelectionChange,
     onDeleteSelected,
+    onCopySelected,
+    onDuplicateSelected,
     onToolChange,
     showHeuristics = false,
     onSetEdgeWeight,
@@ -128,7 +139,7 @@ export function GraphEditorCanvas({
         error: string | null;
     } & (
         | { kind: 'edge'; id: string; title: string; ariaLabel: string; value: string }
-        | { kind: 'node'; id: GraphNodeId; title: string; label: string; gValue: string; heuristic: string }
+        | { kind: 'node'; id: GraphNodeId; title: string; label: string; name: string; gValue: string; heuristic: string }
     ) | null>(null);
     const weightEditSessionRef = useRef(0);
     const popoverRef = useRef<HTMLFormElement | null>(null);
@@ -145,7 +156,7 @@ export function GraphEditorCanvas({
         [selectedNodeIds, internalSelection, model],
     );
 
-    const viewport = useCanvasViewport({ bounds: EDITOR_BOUNDS, autoFit: true, fitPadding: 16 });
+    const viewport = useCanvasViewport({ bounds: EDITOR_BOUNDS, autoFit: true, fitPadding: 16, persistKey: 'treeforge:camera:graph-custom:v1' });
     const { transform, size, containerRef, viewBox, zoomStep, fit, center } = viewport;
 
     const emitSelection = (ids: Set<GraphNodeId>, primary: GraphNodeId | null) => {
@@ -231,8 +242,9 @@ export function GraphEditorCanvas({
         setWeightEdit({
             kind: 'node',
             id: node.id,
-            title: `Node ${node.label} · g(n) / h(n)`,
+            title: `Node ${node.label} · name / g(n) / h(n)`,
             label: node.label,
+            name: node.label,
             gValue: node.gValue === undefined ? '' : String(node.gValue),
             heuristic: node.heuristic === undefined ? '' : String(node.heuristic),
             error: null,
@@ -246,7 +258,12 @@ export function GraphEditorCanvas({
         if (weightEdit.kind === 'node') {
             const parsed = parseNodeValues(weightEdit.gValue, weightEdit.heuristic);
             if (!parsed.ok) { setWeightEdit({ ...weightEdit, error: parsed.error }); return; }
-            onSetNodeValues?.(weightEdit.id, { gValue: parsed.gValue, heuristic: parsed.heuristic });
+            const error = onSetNodeValues?.(weightEdit.id, {
+                label: weightEdit.name,
+                gValue: parsed.gValue,
+                heuristic: parsed.heuristic,
+            });
+            if (error) { setWeightEdit({ ...weightEdit, error }); return; }
             setWeightEdit(null);
             return;
         }
@@ -430,7 +447,7 @@ export function GraphEditorCanvas({
             popover: {
                 width: 192,
                 height: weightEdit.kind === 'node'
-                    ? (weightEdit.error ? 216 : 184)
+                    ? (weightEdit.error ? 268 : 236)
                     : (weightEdit.error || weightEditNegative ? 168 : 132),
             },
         })
@@ -709,7 +726,7 @@ export function GraphEditorCanvas({
                                 y={node.y + 5}
                                 fill={isStart && !status ? '#070a08' : style.text}
                                 fontFamily="'JetBrains Mono', monospace"
-                                fontSize="14"
+                                fontSize={node.label.length <= 2 ? 14 : node.label.length <= 4 ? 11 : node.label.length <= 7 ? 9 : 7.5}
                                 fontWeight="700"
                                 textAnchor="middle"
                                 pointerEvents="none"
@@ -816,11 +833,27 @@ export function GraphEditorCanvas({
                     ) : (
                         <>
                             <p className="tf-value-popover-title">{weightEdit.title}</p>
+                            <label className="tf-value-popover-field" style={{ marginBottom: 8 }}>
+                                <span>Name</span>
+                                <input
+                                    ref={popoverInputRef}
+                                    aria-label={`Name of node ${weightEdit.label}`}
+                                    aria-invalid={weightEdit.error ? true : undefined}
+                                    aria-describedby={weightEdit.error ? 'tf-weight-edit-error' : undefined}
+                                    className="tf-value-popover-input"
+                                    type="text"
+                                    maxLength={12}
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    value={weightEdit.name}
+                                    placeholder="node name"
+                                    onChange={(event) => setWeightEdit({ ...weightEdit, name: event.target.value, error: null })}
+                                />
+                            </label>
                             <div className="tf-value-popover-fields">
                                 <label className="tf-value-popover-field">
                                     <span>g(n)</span>
                                     <input
-                                        ref={popoverInputRef}
                                         aria-label={`g(n) of node ${weightEdit.label}`}
                                         aria-invalid={weightEdit.error ? true : undefined}
                                         aria-describedby={weightEdit.error ? 'tf-weight-edit-error' : undefined}
@@ -877,6 +910,28 @@ export function GraphEditorCanvas({
                 </form>
             )}
             <SelectionBar count={selection.size} onClear={() => emitSelection(new Set(), null)}>
+                {onCopySelected && (
+                    <button
+                        type="button"
+                        data-tip="Copy selected (Ctrl+C)" data-tip-pos="top"
+                        aria-label="Copy selected nodes"
+                        onClick={onCopySelected}
+                        className="tf-tip tf-icon-btn !h-9 !w-9"
+                    >
+                        <Copy aria-hidden="true" size={15} />
+                    </button>
+                )}
+                {onDuplicateSelected && (
+                    <button
+                        type="button"
+                        data-tip="Duplicate selected (Ctrl+D)" data-tip-pos="top"
+                        aria-label="Duplicate selected nodes"
+                        onClick={onDuplicateSelected}
+                        className="tf-tip tf-icon-btn !h-9 !w-9"
+                    >
+                        <CopyPlus aria-hidden="true" size={15} />
+                    </button>
+                )}
                 {onDeleteSelected && (
                     <button
                         type="button"

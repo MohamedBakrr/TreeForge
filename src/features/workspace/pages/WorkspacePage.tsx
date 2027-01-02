@@ -14,6 +14,26 @@ import { TraceBuilder, TraceEvent } from '../../../trees/trace/events';
 import { TreeCanvas } from '../../../visualization/TreeCanvas';
 import { searchTreeByMethod, traverseTree, TREE_SEARCH_METHOD_LABELS, TraversalOrder, TreeSearchMethod, TreeSearchResult } from '../../../trees/search/treeSearch';
 import { readWorkspaceSnapshot, writeWorkspaceSnapshot } from '../workspaceStorage';
+import {
+    boolOr,
+    isRecord,
+    numberInRange,
+    oneOf,
+    readWorkspaceState,
+    stringArray,
+    stringOrNull,
+    writeWorkspaceState,
+} from '../../../app/workspaceState';
+import {
+    SavedIndicator,
+    ShortcutsHelpButton,
+    ShortcutsHelpDialog,
+    UndoRedoButtons,
+    WorkspaceToast,
+    type SaveStatus,
+    type ToastState,
+} from '../../../app/workspaceUx';
+import { useModelHistory, useWorkspaceShortcuts } from '../../../app/workspaceHooks';
 
 type WorkspaceEngine = BSTEngine | AVLEngine;
 
@@ -45,31 +65,99 @@ function restoreEngine(treeType: 'bst' | 'avl') {
     return { engine, error: restored.error };
 }
 
+const TRAVERSAL_ORDERS: TraversalOrder[] = [
+    'bfs', 'dfs', 'inorder', 'preorder', 'postorder', 'levelorder',
+];
+const SEARCH_METHODS: TreeSearchMethod[] = ['bst', 'bfs', 'dfs', 'inorder', 'preorder', 'postorder', 'levelorder'];
+
+interface TreeUiState {
+    traversalOrder: TraversalOrder;
+    searchMethod: TreeSearchMethod;
+    searchValue: string;
+    selectedNodeId: NodeId | null;
+    selectedNodeIds: NodeId[];
+    settingsOpen: boolean;
+    outputOpen: boolean;
+    speedMs: number;
+}
+
+/** Restore the exact place: traversal/search choices, selection, panels. */
+function readTreeUi(
+    treeType: 'bst' | 'avl',
+    validIds: ReadonlySet<NodeId>,
+): TreeUiState {
+    const fallback: TreeUiState = {
+        traversalOrder: 'inorder',
+        searchMethod: 'bst',
+        searchValue: '',
+        selectedNodeId: null,
+        selectedNodeIds: [],
+        settingsOpen: defaultSettingsOpen(),
+        outputOpen: false,
+        speedMs: 650,
+    };
+    const { data } = readWorkspaceState<TreeUiState>(`treeforge:ui:${treeType}:v1`, (value) => {
+        if (!isRecord(value)) return null;
+        const selectedNodeId = stringOrNull(value.selectedNodeId);
+        return {
+            traversalOrder: oneOf(value.traversalOrder, TRAVERSAL_ORDERS) ?? fallback.traversalOrder,
+            searchMethod: oneOf(value.searchMethod, SEARCH_METHODS) ?? fallback.searchMethod,
+            searchValue: typeof value.searchValue === 'string' ? value.searchValue.slice(0, 32) : '',
+            selectedNodeId: selectedNodeId && validIds.has(selectedNodeId) ? selectedNodeId : null,
+            selectedNodeIds: stringArray(value.selectedNodeIds).filter((id) => validIds.has(id)),
+            settingsOpen: boolOr(value.settingsOpen, fallback.settingsOpen),
+            outputOpen: boolOr(value.outputOpen, fallback.outputOpen),
+            speedMs: numberInRange(value.speedMs, 100, 5000) ?? fallback.speedMs,
+        };
+    });
+    return data ?? fallback;
+}
+
 function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
     const [initialWorkspace] = useState(() => restoreEngine(treeType));
     const [engine, setEngine] = useState<WorkspaceEngine>(() => initialWorkspace.engine);
     const [nodes, setNodes] = useState<Map<NodeId, BinaryTreeNode<number>>>(() => new Map(engine.nodes));
     const [rootId, setRootId] = useState<NodeId | null>(engine.rootId);
+    const [initialUi] = useState(() => readTreeUi(treeType, new Set(engine.nodes.keys())));
+    const [toast, setToast] = useState<ToastState | null>(null);
+    const [helpOpen, setHelpOpen] = useState(false);
+    const [modelSaveStatus, setModelSaveStatus] = useState<SaveStatus>('saved');
+    const [uiSaveStatus, setUiSaveStatus] = useState<SaveStatus>('saved');
+    const clipboardRef = useRef<number[]>([]);
+
+    const showToast = useCallback((message: string, onUndo?: () => void) => {
+        setToast({
+            id: Date.now(),
+            message,
+            ...(onUndo ? { actionLabel: 'Undo', onAction: onUndo } : {}),
+        });
+    }, []);
     const [inputValue, setInputValue] = useState('');
     const [inputError, setInputError] = useState('');
-    const [editValue, setEditValue] = useState('');
+    const [editValue, setEditValue] = useState(
+        () => (initialUi.selectedNodeId
+            ? String(engine.nodes.get(initialUi.selectedNodeId)?.value ?? '')
+            : ''),
+    );
     const [nodeError, setNodeError] = useState('');
-    const [traversalOrder, setTraversalOrder] = useState<TraversalOrder>('inorder');
+    const [traversalOrder, setTraversalOrder] = useState<TraversalOrder>(initialUi.traversalOrder);
     const [activeTrace, setActiveTrace] = useState<TraceEvent[]>([]);
     const [currentStepIndex, setCurrentStepIndex] = useState(-1);
-    const [selectedNodeId, setSelectedNodeId] = useState<NodeId | null>(null);
-    const [selectedNodeIds, setSelectedNodeIds] = useState<Set<NodeId>>(() => new Set());
+    const [selectedNodeId, setSelectedNodeId] = useState<NodeId | null>(initialUi.selectedNodeId);
+    const [selectedNodeIds, setSelectedNodeIds] = useState<Set<NodeId>>(
+        () => new Set(initialUi.selectedNodeIds),
+    );
     const [traversalResult, setTraversalResult] = useState<number[] | null>(null);
     const [isTraversalPlaying, setIsTraversalPlaying] = useState(false);
-    const [searchValue, setSearchValue] = useState('');
+    const [searchValue, setSearchValue] = useState(initialUi.searchValue);
     const [searchError, setSearchError] = useState('');
     const [searchResult, setSearchResult] = useState<(TreeSearchResult & { method: TreeSearchMethod }) | null>(null);
-    const [searchMethod, setSearchMethod] = useState<TreeSearchMethod>('bst');
-    const [speedMs, setSpeedMs] = useState(650);
+    const [searchMethod, setSearchMethod] = useState<TreeSearchMethod>(initialUi.searchMethod);
+    const [speedMs, setSpeedMs] = useState(initialUi.speedMs);
     const [resultNotice, setResultNotice] = useState<string | null>(null);
-    const [persistenceError, setPersistenceError] = useState<string | null>(initialWorkspace.error);
-    const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
-    const [outputOpen, setOutputOpen] = useState(false);
+    const [persistenceError] = useState<string | null>(initialWorkspace.error);
+    const [settingsOpen, setSettingsOpen] = useState(initialUi.settingsOpen);
+    const [outputOpen, setOutputOpen] = useState(initialUi.outputOpen);
     const settingsPanel = useResizablePanel(SETTINGS_PANEL_WIDTH);
     const outputPanel = useResizablePanel(OUTPUT_PANEL_WIDTH);
 
@@ -100,13 +188,32 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         });
     }, [traversalResult]);
 
+    // Autosave the tree and the current place so a refresh returns here.
     useEffect(() => {
-        const error = writeWorkspaceSnapshot(treeType, {
+        setModelSaveStatus(writeWorkspaceSnapshot(treeType, {
             nodes: Array.from(nodes.values()),
             rootId,
-        });
-        setPersistenceError(error);
-    }, [nodes, rootId, treeType]);
+        }));
+        setUiSaveStatus(writeWorkspaceState<TreeUiState>(`treeforge:ui:${treeType}:v1`, {
+            traversalOrder,
+            searchMethod,
+            searchValue,
+            selectedNodeId,
+            selectedNodeIds: Array.from(selectedNodeIds),
+            settingsOpen,
+            outputOpen,
+            speedMs,
+        }));
+    }, [
+        treeType, nodes, rootId, traversalOrder, searchMethod, searchValue,
+        selectedNodeId, selectedNodeIds, settingsOpen, outputOpen, speedMs,
+    ]);
+
+    const saveStatus: SaveStatus = modelSaveStatus === 'stale' || uiSaveStatus === 'stale'
+        ? 'stale'
+        : modelSaveStatus === 'error' || uiSaveStatus === 'error'
+            ? 'error'
+            : 'saved';
 
     const currentEvent = currentStepIndex >= 0 && currentStepIndex < activeTrace.length
         ? activeTrace[currentStepIndex]
@@ -239,6 +346,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         resetTrace();
         setSelectedNodeId(null);
         setSelectedNodeIds(new Set());
+        showToast('Tree cleared.', history.undo);
     };
 
     const findNodeIdByValue = (value: number): NodeId | null => {
@@ -316,6 +424,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setEditValue('');
         setNodeError('');
         showTrace(trace);
+        showToast(`Deleted ${values.length} node${values.length === 1 ? '' : 's'}.`, history.undo);
     };
 
     const handleSearch = () => {
@@ -368,6 +477,90 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
         setEditValue(primary ? String(primary.value) : '');
         setNodeError('');
     };
+
+    // Undo/redo over deep-cloned snapshots (the engine mutates nodes in
+    // place, so snapshots must never alias live node objects).
+    const snapshot = useMemo(() => ({
+        nodes: Array.from(nodes.values()).map((node) => ({ ...node })),
+        rootId,
+    }), [nodes, rootId]);
+    const applySnapshot = useCallback((next: typeof snapshot) => {
+        engine.load(next.nodes, next.rootId);
+        setNodes(new Map(engine.nodes));
+        setRootId(engine.rootId);
+        const ids = new Set(engine.nodes.keys());
+        setSelectedNodeIds((current) => new Set(Array.from(current).filter((id) => ids.has(id))));
+        setSelectedNodeId((current) => (current && ids.has(current) ? current : null));
+        setEditValue('');
+        setNodeError('');
+        resetTrace();
+    }, [engine]);
+    const history = useModelHistory(snapshot, applySnapshot);
+
+    const handleCopy = useCallback(() => {
+        const values = Array.from(selectedNodeIds)
+            .map((nodeId) => nodes.get(nodeId)?.value)
+            .filter((value): value is number => value !== undefined);
+        if (values.length === 0) {
+            showToast('Select a node first, then copy.');
+            return;
+        }
+        clipboardRef.current = values;
+        showToast(`Copied value${values.length === 1 ? '' : 's'} ${values.join(', ')} — Ctrl+V inserts.`);
+    }, [nodes, selectedNodeIds, showToast]);
+
+    const handlePaste = useCallback(() => {
+        if (clipboardRef.current.length === 0) {
+            showToast('Nothing copied yet — select nodes and press Ctrl+C.');
+            return;
+        }
+        const existing = new Set(Array.from(engine.nodes.values()).map((node) => node.value));
+        const toInsert = clipboardRef.current.filter((value) => !existing.has(value));
+        if (toInsert.length === 0) {
+            showToast('Those values are already in the tree — BST/AVL values are unique.');
+            return;
+        }
+        const trace = new TraceBuilder();
+        for (const value of toInsert) engine.insert(value, trace);
+        setNodes(new Map(engine.nodes));
+        setRootId(engine.rootId);
+        const pastedIds = toInsert
+            .map((value) => findNodeIdByValue(value))
+            .filter((id): id is NodeId => id !== null);
+        setSelectedNodeIds(new Set(pastedIds));
+        setSelectedNodeId(pastedIds[0] ?? null);
+        showTrace(trace);
+        showToast(`Inserted ${toInsert.join(', ')}.`);
+    }, [engine, showToast, findNodeIdByValue, showTrace]);
+
+    const handleDuplicate = useCallback(() => {
+        showToast('BST/AVL values must be unique, so a node cannot be duplicated in place. Copy it, delete or rename the original, then paste.');
+    }, [showToast]);
+
+    const handleSelectAll = useCallback(() => {
+        setSelectedNodeIds(new Set(nodes.keys()));
+        setSelectedNodeId(rootId ?? nodes.keys().next().value ?? null);
+    }, [nodes, rootId]);
+
+    const focusValueEditor = useCallback(() => {
+        setSettingsOpen(true);
+        window.requestAnimationFrame(() => {
+            const input = document.getElementById('edit-node-value') as HTMLInputElement | null;
+            input?.focus();
+            input?.select();
+        });
+    }, []);
+
+    useWorkspaceShortcuts({
+        onUndo: history.undo,
+        onRedo: history.redo,
+        onCopy: handleCopy,
+        onPaste: handlePaste,
+        onDuplicate: handleDuplicate,
+        onSelectAll: handleSelectAll,
+        onRename: selectedNodeId ? focusValueEditor : undefined,
+        onToggleHelp: () => setHelpOpen((open) => !open),
+    });
 
     return (
         <div className="tf-app-shell text-text-primary">
@@ -422,6 +615,7 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     <Link to="/learn" aria-label="Learn" data-tip="Learn" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
                     <Link to="/workspace/custom" aria-label="My own tree" data-tip="My own tree" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><Shapes aria-hidden="true" size={17} /></Link>
                     <Link to="/workspace/graphs" aria-label="Graph workspace" data-tip="Graph workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><Network aria-hidden="true" size={17} /></Link>
+                    <ShortcutsHelpButton onClick={() => setHelpOpen(true)} />
                     <RepositoryLink />
                 </nav>
             </header>
@@ -440,8 +634,9 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                     className="tf-settings border-r border-white/10 p-3"
                     resize={settingsPanel.resize}
                 >
-                    <p className="flex shrink-0 items-center gap-2 px-1 font-mono text-[11px] text-text-muted">
+                    <p className="flex shrink-0 flex-wrap items-center gap-2 px-1 font-mono text-[11px] text-text-muted">
                         {nodes.size} nodes · {treeDepth} levels
+                        <SavedIndicator status={saveStatus} />
                     </p>
                     <SettingsSection icon={Plus} title="Build" name="tree-settings" defaultOpen>
                         <form
@@ -632,6 +827,10 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                 panelId="tree-workspace-settings"
                             />
                             <span className="tf-toolbar-words"><h2 className="truncate text-sm font-medium">{treeType === 'avl' ? 'AVL' : 'BST'}</h2></span>
+                            <UndoRedoButtons history={history} />
+                            <span className="hidden pr-1 md:inline-flex">
+                                <SavedIndicator status={saveStatus} />
+                            </span>
                         <span className="tf-toolbar-words"><span className="min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] text-text-muted">
                             {traversalOrder === 'bfs'
                                 ? 'BFS / BREADTH-FIRST · QUEUE'
@@ -667,6 +866,9 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                                 visitedNodes={visitedNodes}
                                 onSelectionChange={handleSelectionChange}
                                 onDeleteSelected={handleDeleteSelected}
+                                onCopySelected={handleCopy}
+                                onNodeDoubleClick={() => focusValueEditor()}
+                                cameraPersistKey={`treeforge:camera:${treeType}:v1`}
                                 width={1000}
                                 height={650}
                             />
@@ -790,6 +992,8 @@ function WorkspaceEditor({ treeType }: { treeType: 'bst' | 'avl' }) {
                 </OutputPanel>
 
             </main>
+            <WorkspaceToast toast={toast} onDismiss={() => setToast(null)} />
+            <ShortcutsHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
         </div>
     );
 }

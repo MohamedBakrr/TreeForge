@@ -171,4 +171,31 @@ describe('CustomTreeWorkspacePage', () => {
         fireEvent.click(reopen);
         expect(screen.getByRole('button', { name: 'Run selected traversal' })).toBeTruthy();
     });
+
+    it('restores tool + traversal choice after a refresh, and undo brings back a clear', () => {
+        const first = renderPage();
+        fireEvent.click(screen.getByRole('button', { name: /Add node — click/ }));
+        fireEvent.change(screen.getByLabelText('Choose traversal order'), { target: { value: 'dfs' } });
+        first.unmount();
+
+        renderPage();
+        expect(screen.getByRole('button', { name: /Add node — click/ }).getAttribute('aria-pressed')).toBe('true');
+        expect((screen.getByLabelText('Choose traversal order') as HTMLSelectElement).value).toBe('dfs');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Clear tree' }));
+        expect(screen.getByText(/0 nodes/)).toBeTruthy();
+        fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+        expect(screen.getByText(/7 nodes/)).toBeTruthy();
+    });
+
+    it('double-click renames a node in place', () => {
+        renderPage();
+        fireEvent.doubleClick(screen.getByRole('button', { name: 'Select node 20' }));
+        const input = screen.getByLabelText('Node name') as HTMLInputElement;
+        expect(input.value).toBe('20');
+        fireEvent.change(input, { target: { value: 'twenty' } });
+        fireEvent.submit(screen.getByTestId('rename-popover'));
+        expect(screen.getByRole('button', { name: 'Select node twenty' })).toBeTruthy();
+        expect(screen.queryByTestId('rename-popover')).toBeNull();
+    });
 });

@@ -19,7 +19,7 @@ const initialModel: GraphModel = {
 function Harness({ onMoveNodes, onSetEdgeWeight, onSetNodeValues, showHeuristics }: {
     onMoveNodes?: (moves: Array<{ nodeId: GraphNodeId; x: number; y: number }>) => void;
     onSetEdgeWeight?: (edgeId: string, weight: number) => void;
-    onSetNodeValues?: (nodeId: GraphNodeId, values: { gValue: number | undefined; heuristic: number | undefined }) => void;
+    onSetNodeValues?: (nodeId: GraphNodeId, values: { label: string; gValue: number | undefined; heuristic: number | undefined }) => string | null;
     showHeuristics?: boolean;
 }) {
     const [model, setModel] = useState(initialModel);
@@ -238,17 +238,17 @@ describe('GraphEditorCanvas value popover', () => {
         render(<Harness onSetNodeValues={onSetNodeValues} />);
         fireEvent.doubleClick(screen.getByRole('button', { name: /Node A/ }));
         const popover = screen.getByTestId('value-popover');
-        expect(popover.textContent).toContain('Node A · g(n) / h(n)');
+        expect(popover.textContent).toContain('Node A · name / g(n) / h(n)');
         const gInput = screen.getByLabelText('g(n) of node A') as HTMLInputElement;
         const hInput = screen.getByLabelText('Heuristic h(n) of node A for A*') as HTMLInputElement;
         expect(gInput.value).toBe('4');
         expect(hInput.value).toBe('2');
-        expect(document.activeElement).toBe(gInput);
+        expect(document.activeElement).toBe(screen.getByLabelText('Name of node A'));
 
         fireEvent.change(gInput, { target: { value: '5.5' } });
         fireEvent.change(hInput, { target: { value: '' } });
         fireEvent.submit(popover);
-        expect(onSetNodeValues).toHaveBeenCalledWith('a', { gValue: 5.5, heuristic: undefined });
+        expect(onSetNodeValues).toHaveBeenCalledWith('a', { label: 'A', gValue: 5.5, heuristic: undefined });
         expect(screen.queryByTestId('value-popover')).toBeNull();
     });
 

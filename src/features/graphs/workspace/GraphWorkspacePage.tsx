@@ -1,5 +1,5 @@
 import { ArrowLeft, BookOpen, Copy, Eraser, Flag, Hand, ListTree, MousePointer2, Network, Play, Plus, RotateCcw, Shapes, Spline, Trash2, TreeDeciduous, Waypoints } from 'lucide-react';
-import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { RepositoryLink } from '../../../app/RepositoryLink';
 import { SettingsPanel, SettingsPanelToggle, SettingsSection } from '../../../app/SettingsPanel';
@@ -63,6 +63,30 @@ import { readCustomGraph, starterGraph, writeCustomGraph } from './customGraphSt
 import { GraphTreeCanvas } from './GraphTreeCanvas';
 import { OccurrenceTreeCanvas } from './OccurrenceTreeCanvas';
 import { formatMetric } from './statusStyles';
+import {
+    boolOr,
+    isRecord,
+    oneOf,
+    readWorkspaceState,
+    stringArray,
+    stringOrNull,
+    writeWorkspaceState,
+} from '../../../app/workspaceState';
+import {
+    SavedIndicator,
+    ShortcutsHelpButton,
+    ShortcutsHelpDialog,
+    UndoRedoButtons,
+    WorkspaceToast,
+    type SaveStatus,
+    type ToastState,
+} from '../../../app/workspaceUx';
+import { useModelHistory, useWorkspaceShortcuts } from '../../../app/workspaceHooks';
+import {
+    copyGraphSelection,
+    pasteGraphClipboard,
+    type GraphClipboard,
+} from '../../../graphs/clipboard';
 
 /**
  * Interactive workspace for the graph-search and game-tree algorithms.
@@ -98,29 +122,134 @@ function isGameRun(run: SearchRun | GameRun): run is GameRun {
 
 const SELECT_CLASS = 'tf-select';
 
+const GRAPH_UI_KEY = 'treeforge:ui:graph:v1';
+const EDITOR_TOOLS: EditorTool[] = ['move', 'pan', 'add-node', 'add-edge', 'delete'];
+
+interface GraphUiState {
+    algorithm: AlgorithmId;
+    exampleId: string;
+    startLabel: string;
+    goalLabel: string;
+    source: 'example' | 'custom';
+    tool: EditorTool;
+    customStartId: GraphNodeId | null;
+    customGoalId: GraphNodeId | null;
+    selectedNodeIds: GraphNodeId[];
+    selectedNodeId: GraphNodeId | null;
+    settingsOpen: boolean;
+    outputOpen: boolean;
+    outputTab: 'trace' | 'discovery';
+    convertMethod: GraphToTreeMethod;
+    showNonTreeEdges: boolean;
+}
+
+/**
+ * Restore exactly where the user left the graph workspace: Build your own
+ * vs a named example, algorithm, start/goal, tool, selection and panels.
+ * Anything that no longer resolves (deleted node, unknown example) falls
+ * back to that field's default instead of breaking the page.
+ */
+function readGraphUi(customModel: GraphModel): GraphUiState {
+    const fallback: GraphUiState = {
+        algorithm: 'dfs',
+        exampleId: DEFAULT_SEARCH_EXAMPLE_ID,
+        startLabel: 'A',
+        goalLabel: 'E',
+        source: 'example',
+        tool: 'move',
+        customStartId: null,
+        customGoalId: null,
+        selectedNodeIds: [],
+        selectedNodeId: null,
+        settingsOpen: defaultSettingsOpen(),
+        outputOpen: false,
+        outputTab: 'trace',
+        convertMethod: 'bfs',
+        showNonTreeEdges: true,
+    };
+    const { data } = readWorkspaceState<GraphUiState>(GRAPH_UI_KEY, (value) => {
+        if (!isRecord(value)) return null;
+        const algorithm = oneOf(value.algorithm, ALL_ALGORITHMS) ?? fallback.algorithm;
+        const search = isSearchAlgorithm(algorithm);
+        const wantedExample = typeof value.exampleId === 'string' ? value.exampleId : '';
+        const exampleId = search
+            ? (getSearchExample(wantedExample) ? wantedExample : DEFAULT_SEARCH_EXAMPLE_ID)
+            : (gameExamples.some((example) => example.id === wantedExample)
+                ? wantedExample
+                : DEFAULT_GAME_EXAMPLE_ID);
+        const example = search ? getSearchExample(exampleId) : undefined;
+        const labels = new Set(example?.nodes.map((node) => node.label) ?? []);
+        const customIds = new Set(customModel.nodes.map((node) => node.id));
+        const selectedNodeIds = stringArray(value.selectedNodeIds).filter((id) => customIds.has(id));
+        const selectedNodeId = stringOrNull(value.selectedNodeId);
+        const customStartId = stringOrNull(value.customStartId);
+        const customGoalId = stringOrNull(value.customGoalId);
+        return {
+            algorithm,
+            exampleId,
+            startLabel: typeof value.startLabel === 'string' && labels.has(value.startLabel)
+                ? value.startLabel
+                : example?.defaultConfig.startLabel ?? fallback.startLabel,
+            goalLabel: typeof value.goalLabel === 'string'
+                && (value.goalLabel === '' || labels.has(value.goalLabel))
+                ? value.goalLabel
+                : example?.defaultConfig.goalLabel ?? fallback.goalLabel,
+            source: oneOf(value.source, ['example', 'custom'] as const) ?? fallback.source,
+            tool: oneOf(value.tool, EDITOR_TOOLS) ?? fallback.tool,
+            customStartId: customStartId && customIds.has(customStartId) ? customStartId : null,
+            customGoalId: customGoalId && customIds.has(customGoalId) ? customGoalId : null,
+            selectedNodeIds,
+            selectedNodeId: selectedNodeId && customIds.has(selectedNodeId) ? selectedNodeId : null,
+            settingsOpen: boolOr(value.settingsOpen, fallback.settingsOpen),
+            outputOpen: boolOr(value.outputOpen, fallback.outputOpen),
+            outputTab: oneOf(value.outputTab, ['trace', 'discovery'] as const) ?? fallback.outputTab,
+            convertMethod: oneOf(value.convertMethod, ['bfs', 'dfs', 'mst'] as const) ?? fallback.convertMethod,
+            showNonTreeEdges: boolOr(value.showNonTreeEdges, fallback.showNonTreeEdges),
+        };
+    });
+    return data ?? fallback;
+}
+
 
 export function GraphWorkspacePage() {
-    const [algorithm, setAlgorithm] = useState<AlgorithmId>('dfs');
-    const [exampleId, setExampleId] = useState(DEFAULT_SEARCH_EXAMPLE_ID);
-    const [startLabel, setStartLabel] = useState('A');
-    const [goalLabel, setGoalLabel] = useState('E');
+    const [customModel, setCustomModel] = useState<GraphModel>(() => readCustomGraph());
+    const [initialUi] = useState(() => readGraphUi(customModel));
+    const [algorithm, setAlgorithm] = useState<AlgorithmId>(initialUi.algorithm);
+    const [exampleId, setExampleId] = useState(initialUi.exampleId);
+    const [startLabel, setStartLabel] = useState(initialUi.startLabel);
+    const [goalLabel, setGoalLabel] = useState(initialUi.goalLabel);
     const [run, setRun] = useState<SearchRun | GameRun | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [source, setSource] = useState<'example' | 'custom'>('example');
-    const [customModel, setCustomModel] = useState<GraphModel>(() => readCustomGraph());
-    const [tool, setTool] = useState<EditorTool>('move');
-    const [customStartId, setCustomStartId] = useState<GraphNodeId | null>(null);
-    const [customGoalId, setCustomGoalId] = useState<GraphNodeId | null>(null);
-    const [selectedNodeId, setSelectedNodeId] = useState<GraphNodeId | null>(null);
-    const [selectedNodeIds, setSelectedNodeIds] = useState<Set<GraphNodeId>>(() => new Set());
+    const [source, setSource] = useState<'example' | 'custom'>(initialUi.source);
+    const [tool, setTool] = useState<EditorTool>(initialUi.tool);
+    const [customStartId, setCustomStartId] = useState<GraphNodeId | null>(initialUi.customStartId);
+    const [customGoalId, setCustomGoalId] = useState<GraphNodeId | null>(initialUi.customGoalId);
+    const [selectedNodeId, setSelectedNodeId] = useState<GraphNodeId | null>(initialUi.selectedNodeId);
+    const [selectedNodeIds, setSelectedNodeIds] = useState<Set<GraphNodeId>>(
+        () => new Set(initialUi.selectedNodeIds),
+    );
     const [selectedEdgeId, setSelectedEdgeId] = useState<GraphEdgeId | null>(null);
     const [connectFromId, setConnectFromId] = useState<GraphNodeId | null>(null);
     const [editorNotice, setEditorNotice] = useState<string | null>(null);
-    const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
-    const [outputOpen, setOutputOpen] = useState(false);
+    const [settingsOpen, setSettingsOpen] = useState(initialUi.settingsOpen);
+    const [outputOpen, setOutputOpen] = useState(initialUi.outputOpen);
+    const [toast, setToast] = useState<ToastState | null>(null);
+    const [helpOpen, setHelpOpen] = useState(false);
+    const [modelSaveStatus, setModelSaveStatus] = useState<SaveStatus>('saved');
+    const [uiSaveStatus, setUiSaveStatus] = useState<SaveStatus>('saved');
+    const clipboardRef = useRef<GraphClipboard | null>(null);
+    const pasteCountRef = useRef(0);
+
+    const showToast = useCallback((message: string, onUndo?: () => void) => {
+        setToast({
+            id: Date.now(),
+            message,
+            ...(onUndo ? { actionLabel: 'Undo', onAction: onUndo } : {}),
+        });
+    }, []);
     const settingsPanel = useResizablePanel(SETTINGS_PANEL_WIDTH);
     const outputPanel = useResizablePanel(OUTPUT_PANEL_WIDTH);
-    const [outputTab, setOutputTab] = useState<'trace' | 'discovery'>('trace');
+    const [outputTab, setOutputTab] = useState<'trace' | 'discovery'>(initialUi.outputTab);
 
     // The output sidebar auto-opens on every successful run; on mobile it
     // is a drawer, so it replaces the settings drawer instead of stacking.
@@ -136,8 +265,8 @@ export function GraphWorkspacePage() {
         if (!settingsOpen && isMobileViewport()) setOutputOpen(false);
         setSettingsOpen((open) => !open);
     };
-    const [convertMethod, setConvertMethod] = useState<GraphToTreeMethod>('bfs');
-    const [showNonTreeEdges, setShowNonTreeEdges] = useState(true);
+    const [convertMethod, setConvertMethod] = useState<GraphToTreeMethod>(initialUi.convertMethod);
+    const [showNonTreeEdges, setShowNonTreeEdges] = useState(initialUi.showNonTreeEdges);
     // Snapshot of the model/start the conversion was computed from: editing
     // the graph or changing the start invalidates it instead of showing a
     // stale tree. The original graph model is never mutated by converting.
@@ -172,9 +301,39 @@ export function GraphWorkspacePage() {
         return map;
     }, [activeModel]);
 
+    // Autosave the model and the current place, so a refresh returns
+    // here, not to the default example. Writes are refused (stale) if
+    // another tab saved a newer state meanwhile.
     useEffect(() => {
-        writeCustomGraph(customModel);
-    }, [customModel]);
+        setModelSaveStatus(writeCustomGraph(customModel));
+        setUiSaveStatus(writeWorkspaceState<GraphUiState>(GRAPH_UI_KEY, {
+            algorithm,
+            exampleId,
+            startLabel,
+            goalLabel,
+            source,
+            tool,
+            customStartId,
+            customGoalId,
+            selectedNodeIds: Array.from(selectedNodeIds),
+            selectedNodeId,
+            settingsOpen,
+            outputOpen,
+            outputTab,
+            convertMethod,
+            showNonTreeEdges,
+        }));
+    }, [
+        customModel, algorithm, exampleId, startLabel, goalLabel, source, tool,
+        customStartId, customGoalId, selectedNodeIds, selectedNodeId,
+        settingsOpen, outputOpen, outputTab, convertMethod, showNonTreeEdges,
+    ]);
+
+    const saveStatus: SaveStatus = modelSaveStatus === 'stale' || uiSaveStatus === 'stale'
+        ? 'stale'
+        : modelSaveStatus === 'error' || uiSaveStatus === 'error'
+            ? 'error'
+            : 'saved';
 
     const events = run?.events ?? EMPTY_EVENTS;
     const playback = usePlayback(events, { autoPlay: true });
@@ -248,6 +407,110 @@ export function GraphWorkspacePage() {
         setError(null);
         setConversion(null);
     };
+
+    // Undo/redo over custom-graph snapshots: every edit (add, delete,
+    // move, connect, rename, weight, g/h, clear) is one step; drags and
+    // typing collapse into a single step.
+    const applyHistoryModel = useCallback((next: GraphModel) => {
+        setCustomModel(next);
+        setRun(null);
+        setError(null);
+        setConversion(null);
+        setConnectFromId(null);
+        const ids = new Set(next.nodes.map((node) => node.id));
+        setSelectedNodeIds((current) => new Set(Array.from(current).filter((id) => ids.has(id))));
+        setSelectedNodeId((current) => (current && ids.has(current) ? current : null));
+        setSelectedEdgeId((current) => (
+            current && next.edges.some((edge) => edge.id === current) ? current : null
+        ));
+    }, []);
+    const history = useModelHistory(customModel, applyHistoryModel);
+
+    const pasteClipboard = useCallback((clipboard: GraphClipboard) => {
+        pasteCountRef.current += 1;
+        const step = 40 * ((pasteCountRef.current - 1) % 4 + 1);
+        setCustomModel((current) => {
+            const result = pasteGraphClipboard(
+                current,
+                clipboard,
+                { x: step, y: step },
+                { width: 900, height: 560, margin: 30 },
+            );
+            setSelectedNodeIds(new Set(result.newNodeIds));
+            setSelectedNodeId(result.newNodeIds[0] ?? null);
+            return result.model;
+        });
+        setSelectedEdgeId(null);
+        setRun(null);
+        setError(null);
+        setConversion(null);
+    }, []);
+
+    const copySelection = useCallback((): GraphClipboard | null => {
+        const clipboard = copyGraphSelection(customModel, selectedNodeIds);
+        if (clipboard) {
+            clipboardRef.current = clipboard;
+            pasteCountRef.current = 0;
+        }
+        return clipboard;
+    }, [customModel, selectedNodeIds]);
+
+    const handleCopy = useCallback(() => {
+        if (!customMode) return;
+        const clipboard = copySelection();
+        showToast(clipboard
+            ? `Copied ${clipboard.nodes.length} node${clipboard.nodes.length === 1 ? '' : 's'} — Ctrl+V pastes.`
+            : 'Select a node first, then copy.');
+    }, [customMode, copySelection, showToast]);
+
+    const handlePaste = useCallback(() => {
+        if (!customMode) return;
+        if (!clipboardRef.current) {
+            showToast('Nothing copied yet — select nodes and press Ctrl+C.');
+            return;
+        }
+        pasteClipboard(clipboardRef.current);
+        showToast('Pasted. Names were made unique; weights and g/h came along.');
+    }, [customMode, pasteClipboard, showToast]);
+
+    const handleDuplicate = useCallback(() => {
+        if (!customMode) return;
+        const clipboard = copySelection();
+        if (!clipboard) {
+            showToast('Select a node first, then duplicate.');
+            return;
+        }
+        pasteClipboard(clipboard);
+        showToast(`Duplicated ${clipboard.nodes.length} node${clipboard.nodes.length === 1 ? '' : 's'}.`);
+    }, [customMode, copySelection, pasteClipboard, showToast]);
+
+    const handleSelectAll = useCallback(() => {
+        if (!customMode) return;
+        setSelectedNodeIds(new Set(customModel.nodes.map((node) => node.id)));
+        setSelectedNodeId(customModel.nodes[0]?.id ?? null);
+        setSelectedEdgeId(null);
+    }, [customMode, customModel]);
+
+    const handleRenameShortcut = useCallback(() => {
+        if (!customMode || !selectedNodeId) return;
+        setSettingsOpen(true);
+        window.requestAnimationFrame(() => {
+            const input = document.getElementById('graph-node-label') as HTMLInputElement | null;
+            input?.focus();
+            input?.select();
+        });
+    }, [customMode, selectedNodeId]);
+
+    useWorkspaceShortcuts({
+        onUndo: customMode ? history.undo : undefined,
+        onRedo: customMode ? history.redo : undefined,
+        onCopy: customMode ? handleCopy : undefined,
+        onPaste: customMode ? handlePaste : undefined,
+        onDuplicate: customMode ? handleDuplicate : undefined,
+        onSelectAll: customMode ? handleSelectAll : undefined,
+        onRename: customMode ? handleRenameShortcut : undefined,
+        onToggleHelp: () => setHelpOpen((open) => !open),
+    });
 
     const handleAddNode = (x: number, y: number) => {
         const result = addNode(customModel, { x, y });
@@ -336,6 +599,10 @@ export function GraphWorkspacePage() {
         setSelectedNodeIds(new Set());
         setSelectedEdgeId(null);
         setEditorNotice(`Deleted ${selectedNodeIds.size} node${selectedNodeIds.size === 1 ? '' : 's'}.`);
+        showToast(
+            `Deleted ${selectedNodeIds.size} node${selectedNodeIds.size === 1 ? '' : 's'}.`,
+            history.undo,
+        );
     };
 
     const selectedNode = customModel.nodes.find((node) => node.id === selectedNodeId) ?? null;
@@ -431,6 +698,7 @@ export function GraphWorkspacePage() {
                     <Link to="/learn" aria-label="Learn" data-tip="Learn" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
                     <Link to="/workspace/bst" aria-label="Tree workspace" data-tip="Tree workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
                     <Link to="/workspace/custom" aria-label="My own tree" data-tip="My own tree" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><Shapes aria-hidden="true" size={17} /></Link>
+                    <ShortcutsHelpButton onClick={() => setHelpOpen(true)} />
                     <RepositoryLink />
                 </nav>
             </header>
@@ -507,6 +775,7 @@ export function GraphWorkspacePage() {
                                             editCustomModel(importGraph(builtGraph.model));
                                             setSource('custom');
                                             setEditorNotice('Example copied — edit it freely.');
+                                            showToast('Example copied into your graph.', history.undo);
                                         }}
                                     >
                                         <Copy aria-hidden="true" size={16} />
@@ -612,22 +881,51 @@ export function GraphWorkspacePage() {
                                         </select>
                                     </label>
                                     <div className="flex items-center gap-1">
-                                        <button type="button" title="Starter graph" aria-label="Starter graph" className="tf-icon-btn" onClick={() => { editCustomModel(starterGraph()); setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null); setEditorNotice('Starter graph restored.'); }}>
+                                        <button type="button" title="Starter graph" aria-label="Starter graph" className="tf-icon-btn" onClick={() => { editCustomModel(starterGraph()); setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null); setEditorNotice('Starter graph restored.'); showToast('Starter graph restored.', history.undo); }}>
                                             <RotateCcw aria-hidden="true" size={16} />
                                         </button>
-                                        <button type="button" title="Clear canvas" aria-label="Clear canvas" className="tf-icon-btn" onClick={() => { editCustomModel(createGraph(customModel.direction)); setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null); setEditorNotice('Canvas cleared.'); }}>
+                                        <button type="button" title="Clear canvas" aria-label="Clear canvas" className="tf-icon-btn" onClick={() => { editCustomModel(createGraph(customModel.direction)); setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null); setEditorNotice('Canvas cleared.'); showToast('Canvas cleared.', history.undo); }}>
                                             <Eraser aria-hidden="true" size={16} />
                                         </button>
-                                        <span className="ml-auto text-right font-mono text-[11px] leading-4 text-text-muted" title="Saved on this device">
-                                            {customModel.nodes.length} nodes · {customModel.edges.length} edges · saved
+                                        <span className="ml-auto flex items-center gap-2 text-right font-mono text-[11px] leading-4 text-text-muted">
+                                            {customModel.nodes.length} nodes · {customModel.edges.length} edges
+                                            <SavedIndicator status={saveStatus} />
                                         </span>
                                     </div>
 
                                     {selectedNode && (
                                         <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
-                                            <p className="tf-eyebrow truncate">Node {selectedNode.label}</p>
+                                            <p className="tf-eyebrow truncate">Node {selectedNode.label} · name / g(n) / h(n)</p>
                                             <div className="grid grid-cols-3 gap-2">
-                                                <input aria-label="Node label" title="Label" className="tf-input min-w-0" value={selectedNode.label} maxLength={3} onChange={(event) => { const result = setNodeLabel(customModel, selectedNode.id, event.target.value.toUpperCase()); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }} />
+                                                <input
+                                                    key={`${selectedNode.id}:${selectedNode.label}`}
+                                                    id="graph-node-label"
+                                                    aria-label="Node name"
+                                                    title="Node name (Enter saves, Esc cancels)"
+                                                    className="tf-input min-w-0"
+                                                    defaultValue={selectedNode.label}
+                                                    maxLength={12}
+                                                    autoComplete="off"
+                                                    spellCheck={false}
+                                                    onBlur={(event) => {
+                                                        if (event.target.value.trim() === selectedNode.label) return;
+                                                        const result = setNodeLabel(customModel, selectedNode.id, event.target.value);
+                                                        if (result.ok) {
+                                                            editCustomModel(result.model);
+                                                            setEditorNotice(`Renamed to “${event.target.value.trim()}”.`);
+                                                        } else {
+                                                            setEditorNotice(result.error);
+                                                            event.target.value = selectedNode.label;
+                                                        }
+                                                    }}
+                                                    onKeyDown={(event) => {
+                                                        if (event.key === 'Enter') event.currentTarget.blur();
+                                                        if (event.key === 'Escape') {
+                                                            event.currentTarget.value = selectedNode.label;
+                                                            event.currentTarget.blur();
+                                                        }
+                                                    }}
+                                                />
                                                 <input aria-label="Node g(n)" title="Your g(n) value for this node (display/comparison; runs compute their own g)" className="tf-input min-w-0" type="number" step="any" min={0} value={selectedNode.gValue ?? ''} placeholder="g(n)" onChange={(event) => { const raw = event.target.value; const result = setNodeGValue(customModel, selectedNode.id, raw === '' ? undefined : Number(raw)); if (result.ok) editCustomModel(result.model); else setEditorNotice(result.error); }} />
                                                 <input aria-label="Node heuristic" title="Heuristic h(n) for A*" className="tf-input min-w-0" type="number" step="any" value={selectedNode.heuristic ?? ''} placeholder="h(n)" onChange={(event) => { const raw = event.target.value; const result = setNodeHeuristic(customModel, selectedNode.id, raw === '' ? undefined : Number(raw)); if (result.ok) editCustomModel(result.model); }} />
                                             </div>
@@ -738,6 +1036,10 @@ export function GraphWorkspacePage() {
                                     {customMode ? 'Your graph' : exampleTitle}
                                 </span>
                             </span>
+                            {customMode && <UndoRedoButtons history={history} />}
+                            <span className="hidden pr-1 md:inline-flex">
+                                <SavedIndicator status={saveStatus} />
+                            </span>
                         </div>
                         <div className="tf-float right-3 top-3 p-1.5">
                             <OutputPanelToggle
@@ -833,12 +1135,22 @@ export function GraphWorkspacePage() {
                                                 ))}
                                                 onSelectionChange={handleSelectionChange}
                                                 onDeleteSelected={handleDeleteSelected}
+                                                onCopySelected={handleCopy}
+                                                onDuplicateSelected={handleDuplicate}
                                                 onToolChange={(nextTool) => { setTool(nextTool); setConnectFromId(null); }}
                                                 onNodeActivate={handleNodeActivate}
                                                 onEdgeActivate={handleEdgeActivate}
                                                 showHeuristics={algorithm === 'astar'}
                                                 onSetEdgeWeight={(edgeId, weight) => { const result = setEdgeWeight(customModel, edgeId, weight); if (result.ok) { editCustomModel(result.model); setEditorNotice('Edge weight updated.'); } else setEditorNotice(result.error); }}
-                                                onSetNodeValues={(nodeId, values) => { const result = setNodeValues(customModel, nodeId, values); if (result.ok) { editCustomModel(result.model); setEditorNotice(values.gValue === undefined && values.heuristic === undefined ? 'g(n) / h(n) cleared.' : 'g(n) / h(n) updated.'); } else setEditorNotice(result.error); }}
+                                                onSetNodeValues={(nodeId, values) => {
+                                                    const renamed = setNodeLabel(customModel, nodeId, values.label);
+                                                    if (!renamed.ok) return renamed.error;
+                                                    const result = setNodeValues(renamed.model, nodeId, values);
+                                                    if (!result.ok) return result.error;
+                                                    editCustomModel(result.model);
+                                                    setEditorNotice(`Node “${values.label.trim()}” updated.`);
+                                                    return null;
+                                                }}
                                                 onBackgroundActivate={() => {
                                                     setSelectedNodeId(null);
                                                     setSelectedNodeIds(new Set());
@@ -857,7 +1169,7 @@ export function GraphWorkspacePage() {
                                             />
                                         )}
                                         <CanvasLegend text={customMode
-                                            ? 'double-click node for g(n)/h(n) · click edge weight · marquee drag'
+                                            ? 'double-click node to rename / g(n) / h(n) · click edge weight · Ctrl+C/V copy-paste · ? shortcuts'
                                             : 'filled start · dashed goal · thick path'} />
                                     </figure>
                                 </div>
@@ -1014,6 +1326,8 @@ export function GraphWorkspacePage() {
                     </OutputPanel>
                 </div>
             </main>
+            <WorkspaceToast toast={toast} onDismiss={() => setToast(null)} />
+            <ShortcutsHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
         </div>
     );
 }

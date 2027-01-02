@@ -103,12 +103,24 @@ export function moveNode(model: GraphModel, nodeId: GraphNodeId, x: number, y: n
     return updateNode(model, nodeId, (node) => ({ ...node, x, y }));
 }
 
-export function setNodeLabel(model: GraphModel, nodeId: GraphNodeId, label: string): ModelResult {
+/** Longest node name the canvas circle can carry legibly. */
+export const MAX_GRAPH_LABEL_LENGTH = 12;
+
+/**
+ * Rename a node. Ids (not labels) key edges, start/goal and heuristics,
+ * so renaming never rewires the graph; labels stay unique because run
+ * explanations quote them.
+ */
+export function setNodeLabel(model: GraphModel, nodeId: GraphNodeId, rawLabel: string): ModelResult {
     const node = getNode(model, nodeId);
     if (!node) return { ok: false, error: 'Node not found.' };
-    if (!label.trim()) return { ok: false, error: 'A node label cannot be empty.' };
+    const label = rawLabel.trim();
+    if (!label) return { ok: false, error: 'A node name cannot be empty.' };
+    if (label.length > MAX_GRAPH_LABEL_LENGTH) {
+        return { ok: false, error: `Keep the name to ${MAX_GRAPH_LABEL_LENGTH} characters or fewer.` };
+    }
     if (model.nodes.some((other) => other.id !== nodeId && other.label === label)) {
-        return { ok: false, error: `Label ${label} is already used by another node.` };
+        return { ok: false, error: `Name ${label} is already used by another node.` };
     }
     return { ok: true, model: updateNode(model, nodeId, (current) => ({ ...current, label })) };
 }

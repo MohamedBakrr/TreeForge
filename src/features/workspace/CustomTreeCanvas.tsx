@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Check, Copy, CopyPlus, Trash2, X } from 'lucide-react';
 import {
     CustomTreeModel,
     CustomTreeNodeId,
@@ -30,6 +30,7 @@ import {
     pruneSelection,
     toggleSelection,
 } from '../../visualization/selectionGeometry';
+import { placePopover } from '../../visualization/popoverPlacement';
 
 /** Free-builder tools, mirroring the graph editor rail. */
 export type CustomTreeTool = 'move' | 'pan' | 'add-node' | 'connect' | 'delete';
@@ -47,6 +48,13 @@ export interface CustomTreeCanvasProps {
     onSelectionChange?: (selectedIds: Set<CustomTreeNodeId>, primaryId: CustomTreeNodeId | null) => void;
     /** Bulk delete; the page removes topmost selected subtrees in order. */
     onDeleteSelected?: () => void;
+    onCopySelected?: () => void;
+    onDuplicateSelected?: () => void;
+    /**
+     * Double-click rename commit. Return an error message to keep the
+     * popover open, or null on success.
+     */
+    onRenameNode?: (nodeId: CustomTreeNodeId, value: string) => string | null;
     onToolChange: (tool: CustomTreeTool) => void;
     /**
      * Add-node tool click on empty canvas. `positions` is every node's
@@ -106,6 +114,9 @@ export function CustomTreeCanvas({
     onNodeSelect,
     onSelectionChange,
     onDeleteSelected,
+    onCopySelected,
+    onDuplicateSelected,
+    onRenameNode,
     onToolChange,
     onAddNodeAt,
     onMoveNodes,
@@ -120,6 +131,16 @@ export function CustomTreeCanvas({
     const [marqueeRect, setMarqueeRect] = useState<Rect | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [cursorWorld, setCursorWorld] = useState<Point | null>(null);
+    const [renameEdit, setRenameEdit] = useState<{
+        nodeId: CustomTreeNodeId;
+        anchor: Point;
+        value: string;
+        error: string | null;
+        session: number;
+    } | null>(null);
+    const renameSessionRef = useRef(0);
+    const renameInputRef = useRef<HTMLInputElement | null>(null);
+    const renameFormRef = useRef<HTMLFormElement | null>(null);
 
     const selection = useMemo(
         () => pruneSelection(
@@ -179,6 +200,7 @@ export function CustomTreeCanvas({
         bounds: fitBounds,
         autoFit: true,
         maxFitZoom: 2,
+        persistKey: 'treeforge:camera:custom-tree:v1',
     });
     const { transform, containerRef, viewBox, zoomStep, fit, center } = viewport;
 
@@ -248,6 +270,46 @@ export function CustomTreeCanvas({
             })),
             snapshot,
         );
+    };
+
+    const renameSession = renameEdit?.session;
+    useEffect(() => {
+        if (renameSession === undefined) return;
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+    }, [renameSession]);
+
+    useEffect(() => {
+        if (renameSession === undefined) return;
+        const handlePointerDown = (event: globalThis.PointerEvent) => {
+            if (renameFormRef.current && !renameFormRef.current.contains(event.target as Node)) {
+                setRenameEdit(null);
+            }
+        };
+        document.addEventListener('pointerdown', handlePointerDown);
+        return () => document.removeEventListener('pointerdown', handlePointerDown);
+    }, [renameSession]);
+
+    const renamePlacement = renameEdit
+        ? placePopover({
+            anchor: {
+                x: renameEdit.anchor.x * transform.zoom + transform.panX,
+                y: renameEdit.anchor.y * transform.zoom + transform.panY,
+            },
+            clearance: 26 * transform.zoom,
+            container: viewport.size,
+            popover: { width: 192, height: 132 },
+        })
+        : null;
+
+    const commitRename = () => {
+        if (!renameEdit) return;
+        const error = onRenameNode?.(renameEdit.nodeId, renameEdit.value);
+        if (error) {
+            setRenameEdit({ ...renameEdit, error });
+            return;
+        }
+        setRenameEdit(null);
     };
 
     const connectFromPosition = connectFromId ? positions.get(connectFromId) : undefined;
@@ -484,6 +546,19 @@ export function CustomTreeCanvas({
                             aria-label={`Select node ${node.value}${isRoot ? ' (root)' : ''}`}
                             aria-pressed={isSelected}
                             className="cursor-grab outline-none focus-visible:drop-shadow-[0_0_3px_rgba(196,255,104,0.8)] active:cursor-grabbing"
+                            onDoubleClick={(event) => {
+                                if (!onRenameNode || tool === 'connect' || tool === 'delete') return;
+                                event.stopPropagation();
+                                selectNode(node.id, false);
+                                renameSessionRef.current += 1;
+                                setRenameEdit({
+                                    nodeId: node.id,
+                                    anchor: position,
+                                    value: node.value,
+                                    error: null,
+                                    session: renameSessionRef.current,
+                                });
+                            }}
                             onClick={(event) => {
                                 const handled = handledClickRef.current;
                                 if (handled?.nodeId === node.id && Date.now() - handled.time < 600) return;
@@ -627,7 +702,74 @@ export function CustomTreeCanvas({
                     </div>
                 </div>
             )}
+            {renameEdit && renamePlacement && (
+                <form
+                    ref={renameFormRef}
+                    data-testid="rename-popover"
+                    data-side={renamePlacement.side}
+                    className="tf-value-popover absolute z-20"
+                    style={{ left: renamePlacement.left, top: renamePlacement.top, width: renamePlacement.width }}
+                    onSubmit={(event) => { event.preventDefault(); commitRename(); }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                            event.stopPropagation();
+                            setRenameEdit(null);
+                        }
+                    }}
+                >
+                    <label className="tf-value-popover-title" htmlFor="tf-rename-edit">Rename node</label>
+                    <input
+                        ref={renameInputRef}
+                        id="tf-rename-edit"
+                        aria-label="Node name"
+                        aria-invalid={renameEdit.error ? true : undefined}
+                        aria-describedby={renameEdit.error ? 'tf-rename-error' : undefined}
+                        className="tf-value-popover-input"
+                        type="text"
+                        maxLength={24}
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={renameEdit.value}
+                        placeholder="node name"
+                        onChange={(event) => setRenameEdit({ ...renameEdit, value: event.target.value, error: null })}
+                    />
+                    {renameEdit.error && (
+                        <p id="tf-rename-error" role="alert" className="tf-value-popover-note text-error">{renameEdit.error}</p>
+                    )}
+                    <div className="tf-value-popover-actions">
+                        <button type="button" className="tf-value-popover-btn tf-value-popover-btn-ghost" onClick={() => setRenameEdit(null)}>
+                            <X aria-hidden="true" size={14} /> Cancel
+                        </button>
+                        <button type="submit" className="tf-value-popover-btn tf-value-popover-btn-primary">
+                            <Check aria-hidden="true" size={14} /> Save
+                        </button>
+                    </div>
+                </form>
+            )}
             <SelectionBar count={selection.size} onClear={() => emitSelection(new Set(), null)}>
+                {onCopySelected && (
+                    <button
+                        type="button"
+                        data-tip="Copy selected subtrees (Ctrl+C)" data-tip-pos="top"
+                        aria-label="Copy selected nodes"
+                        onClick={onCopySelected}
+                        className="tf-tip tf-icon-btn !h-9 !w-9"
+                    >
+                        <Copy aria-hidden="true" size={15} />
+                    </button>
+                )}
+                {onDuplicateSelected && (
+                    <button
+                        type="button"
+                        data-tip="Duplicate selected subtrees (Ctrl+D)" data-tip-pos="top"
+                        aria-label="Duplicate selected nodes"
+                        onClick={onDuplicateSelected}
+                        className="tf-tip tf-icon-btn !h-9 !w-9"
+                    >
+                        <CopyPlus aria-hidden="true" size={15} />
+                    </button>
+                )}
                 {onDeleteSelected && (
                     <button
                         type="button"
@@ -640,7 +782,7 @@ export function CustomTreeCanvas({
                     </button>
                 )}
             </SelectionBar>
-            <CanvasLegend text="Add node drops a node where you click · Connect links parent → child · unconnected nodes form a forest and still run" />
+            <CanvasLegend text="Double-click a node to rename it · Add node drops a node where you click · Connect links parent → child · unconnected nodes form a forest and still run" />
             <CanvasControls
                 zoom={transform.zoom}
                 onZoomStep={zoomStep}

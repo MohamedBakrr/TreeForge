@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Trash2 } from 'lucide-react';
+import { Copy, Trash2 } from 'lucide-react';
 import { BinaryTreeNode, NodeId } from '../trees/core/types';
 import { calculateBinaryTreeLayout } from './layout/tree-layout';
 import {
@@ -38,6 +38,11 @@ interface TreeCanvasProps {
     onSelectionChange?: (selectedIds: Set<NodeId>, primaryId: NodeId | null) => void;
     /** Bulk delete; the page applies it through the tree engine in order. */
     onDeleteSelected?: () => void;
+    onCopySelected?: () => void;
+    /** Double-click a node (page opens the value editor for it). */
+    onNodeDoubleClick?: (nodeId: NodeId) => void;
+    /** localStorage key so the camera survives a refresh. */
+    cameraPersistKey?: string;
     width?: number;
     height?: number;
 }
@@ -76,6 +81,9 @@ export function TreeCanvas({
     onNodeSelect,
     onSelectionChange,
     onDeleteSelected,
+    onCopySelected,
+    onNodeDoubleClick,
+    cameraPersistKey,
     width = 800,
     height = 600,
 }: TreeCanvasProps) {
@@ -99,6 +107,7 @@ export function TreeCanvas({
     const viewport = useCanvasViewport({
         bounds: { x: 0, y: 0, width, height },
         maxFitZoom: 1.5,
+        persistKey: cameraPersistKey,
     });
     const { size, transform, containerRef, viewBox, zoomStep, fit, center } = viewport;
 
@@ -465,6 +474,12 @@ export function TreeCanvas({
                             tabIndex={0}
                             aria-label={`Select node ${node.value}`}
                             aria-pressed={isSelected}
+                            onDoubleClick={(event) => {
+                                if (!onNodeDoubleClick) return;
+                                event.stopPropagation();
+                                emitSelection(new Set([node.id]), node.id);
+                                onNodeDoubleClick(node.id);
+                            }}
                             onClick={(event) => {
                                 // Pointer selection already ran on pointerdown;
                                 // this covers click-only activation (assistive tech).
@@ -572,6 +587,17 @@ export function TreeCanvas({
                 {marqueeRect && <MarqueeRect rect={marqueeRect} />}
             </svg>
             <SelectionBar count={selection.size} onClear={() => emitSelection(new Set(), null)}>
+                {onCopySelected && (
+                    <button
+                        type="button"
+                        data-tip="Copy selected values (Ctrl+C)" data-tip-pos="top"
+                        aria-label="Copy selected nodes"
+                        onClick={onCopySelected}
+                        className="tf-tip tf-icon-btn !h-9 !w-9"
+                    >
+                        <Copy aria-hidden="true" size={15} />
+                    </button>
+                )}
                 {onDeleteSelected && (
                     <button
                         type="button"

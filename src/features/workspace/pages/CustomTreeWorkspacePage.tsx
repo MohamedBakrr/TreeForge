@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
     ArrowLeft,
     ArrowRight,
@@ -54,6 +54,31 @@ import {
 } from '../../../trees/general-tree/customTree';
 import { CustomTreeCanvas, CustomTreeTool } from '../CustomTreeCanvas';
 import { readCustomTree, writeCustomTree } from '../customTreeStorage';
+import {
+    boolOr,
+    isRecord,
+    numberInRange,
+    oneOf,
+    readWorkspaceState,
+    stringArray,
+    stringOrNull,
+    writeWorkspaceState,
+} from '../../../app/workspaceState';
+import {
+    SavedIndicator,
+    ShortcutsHelpButton,
+    ShortcutsHelpDialog,
+    UndoRedoButtons,
+    WorkspaceToast,
+    type SaveStatus,
+    type ToastState,
+} from '../../../app/workspaceUx';
+import { useModelHistory, useWorkspaceShortcuts } from '../../../app/workspaceHooks';
+import {
+    copyCustomTreeSelection,
+    pasteCustomTreeClipboard,
+    type CustomTreeClipboard,
+} from '../../../trees/general-tree/clipboard';
 
 type RunState =
     | {
@@ -73,6 +98,57 @@ type RunState =
     };
 
 const PANEL_ID = 'custom-tree-settings';
+const CUSTOM_UI_KEY = 'treeforge:ui:custom-tree:v1';
+const CUSTOM_TOOLS: CustomTreeTool[] = ['move', 'pan', 'add-node', 'connect', 'delete'];
+const TRAVERSAL_ORDERS: CustomTraversalOrder[] = [
+    'bfs', 'dfs', 'preorder', 'inorder', 'postorder', 'levelorder',
+];
+
+interface CustomUiState {
+    selectedNodeId: CustomTreeNodeId | null;
+    selectedNodeIds: CustomTreeNodeId[];
+    traversalOrder: CustomTraversalOrder;
+    searchMethod: CustomTraversalOrder;
+    searchValue: string;
+    tool: CustomTreeTool;
+    settingsOpen: boolean;
+    outputOpen: boolean;
+    speedMs: number;
+}
+
+/** Restore the exact place: selection, tool, traversal/search choices, panels. */
+function readCustomUi(tree: CustomTreeModel): CustomUiState {
+    const fallback: CustomUiState = {
+        selectedNodeId: tree.rootId,
+        selectedNodeIds: tree.rootId ? [tree.rootId] : [],
+        traversalOrder: 'bfs',
+        searchMethod: 'bfs',
+        searchValue: '',
+        tool: 'move',
+        settingsOpen: defaultSettingsOpen(),
+        outputOpen: false,
+        speedMs: 650,
+    };
+    const { data } = readWorkspaceState<CustomUiState>(CUSTOM_UI_KEY, (value) => {
+        if (!isRecord(value)) return null;
+        const ids = new Set(tree.nodes.map((node) => node.id));
+        const selectedNodeId = stringOrNull(value.selectedNodeId);
+        return {
+            selectedNodeId: selectedNodeId && ids.has(selectedNodeId)
+                ? selectedNodeId
+                : fallback.selectedNodeId,
+            selectedNodeIds: stringArray(value.selectedNodeIds).filter((id) => ids.has(id)),
+            traversalOrder: oneOf(value.traversalOrder, TRAVERSAL_ORDERS) ?? fallback.traversalOrder,
+            searchMethod: oneOf(value.searchMethod, TRAVERSAL_ORDERS) ?? fallback.searchMethod,
+            searchValue: typeof value.searchValue === 'string' ? value.searchValue.slice(0, 64) : '',
+            tool: oneOf(value.tool, CUSTOM_TOOLS) ?? fallback.tool,
+            settingsOpen: boolOr(value.settingsOpen, fallback.settingsOpen),
+            outputOpen: boolOr(value.outputOpen, fallback.outputOpen),
+            speedMs: numberInRange(value.speedMs, 100, 5000) ?? fallback.speedMs,
+        };
+    });
+    return data ?? fallback;
+}
 
 const SEARCH_METHOD_LABELS: Record<CustomTraversalOrder, string> = {
     bfs: 'BFS · breadth-first (queue)',
@@ -92,9 +168,24 @@ const SEARCH_METHOD_LABELS: Record<CustomTraversalOrder, string> = {
 export function CustomTreeWorkspacePage() {
     const [initial] = useState(() => readCustomTree());
     const [tree, setTree] = useState<CustomTreeModel>(initial.tree);
-    const [persistenceError, setPersistenceError] = useState<string | null>(initial.error);
-    const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
-    const [outputOpen, setOutputOpen] = useState(false);
+    const [initialUi] = useState(() => readCustomUi(initial.tree));
+    const [persistenceError] = useState<string | null>(initial.error);
+    const [settingsOpen, setSettingsOpen] = useState(initialUi.settingsOpen);
+    const [outputOpen, setOutputOpen] = useState(initialUi.outputOpen);
+    const [toast, setToast] = useState<ToastState | null>(null);
+    const [helpOpen, setHelpOpen] = useState(false);
+    const [modelSaveStatus, setModelSaveStatus] = useState<SaveStatus>('saved');
+    const [uiSaveStatus, setUiSaveStatus] = useState<SaveStatus>('saved');
+    const clipboardRef = useRef<CustomTreeClipboard | null>(null);
+    const pasteCountRef = useRef(0);
+
+    const showToast = useCallback((message: string, onUndo?: () => void) => {
+        setToast({
+            id: Date.now(),
+            message,
+            ...(onUndo ? { actionLabel: 'Undo', onAction: onUndo } : {}),
+        });
+    }, []);
     const settingsPanel = useResizablePanel(SETTINGS_PANEL_WIDTH);
     const outputPanel = useResizablePanel(OUTPUT_PANEL_WIDTH);
 
@@ -112,28 +203,30 @@ export function CustomTreeWorkspacePage() {
         if (!settingsOpen && isMobileViewport()) setOutputOpen(false);
         setSettingsOpen((open) => !open);
     };
-    const [selectedNodeId, setSelectedNodeId] = useState<CustomTreeNodeId | null>(initial.tree.rootId);
+    const [selectedNodeId, setSelectedNodeId] = useState<CustomTreeNodeId | null>(initialUi.selectedNodeId);
     const [selectedNodeIds, setSelectedNodeIds] = useState<Set<CustomTreeNodeId>>(
-        () => new Set(initial.tree.rootId ? [initial.tree.rootId] : []),
+        () => new Set(initialUi.selectedNodeIds),
     );
     const [newValue, setNewValue] = useState('');
     const [addError, setAddError] = useState('');
     const [editValue, setEditValue] = useState(
-        () => (initial.tree.rootId ? getCustomNode(initial.tree, initial.tree.rootId)?.value ?? '' : ''),
+        () => (initialUi.selectedNodeId
+            ? getCustomNode(initial.tree, initialUi.selectedNodeId)?.value ?? ''
+            : ''),
     );
     const [nodeError, setNodeError] = useState('');
     const [notice, setNotice] = useState<string | null>(null);
-    const [searchValue, setSearchValue] = useState('');
+    const [searchValue, setSearchValue] = useState(initialUi.searchValue);
     const [searchError, setSearchError] = useState('');
-    const [traversalOrder, setTraversalOrder] = useState<CustomTraversalOrder>('bfs');
-    const [searchMethod, setSearchMethod] = useState<CustomTraversalOrder>('bfs');
-    const [tool, setTool] = useState<CustomTreeTool>('move');
+    const [traversalOrder, setTraversalOrder] = useState<CustomTraversalOrder>(initialUi.traversalOrder);
+    const [searchMethod, setSearchMethod] = useState<CustomTraversalOrder>(initialUi.searchMethod);
+    const [tool, setTool] = useState<CustomTreeTool>(initialUi.tool);
     const [connectFromId, setConnectFromId] = useState<CustomTreeNodeId | null>(null);
     const [editorError, setEditorError] = useState<string | null>(null);
     const [run, setRun] = useState<RunState | null>(null);
     const [stepIndex, setStepIndex] = useState(-1);
     const [isPlaying, setIsPlaying] = useState(false);
-    const [speedMs, setSpeedMs] = useState(650);
+    const [speedMs, setSpeedMs] = useState(initialUi.speedMs);
 
     const selectedNode = selectedNodeId ? getCustomNode(tree, selectedNodeId) ?? null : null;
     const rootNode = tree.rootId ? getCustomNode(tree, tree.rootId) ?? null : null;
@@ -166,7 +259,7 @@ export function CustomTreeWorkspacePage() {
         setConnectFromId(null);
         setEditorError(null);
         setTree(next);
-        setPersistenceError(writeCustomTree(next));
+        setModelSaveStatus(writeCustomTree(next));
         setSelectedNodeId(nextSelectedId);
         setSelectedNodeIds(nextSelectedId ? new Set([nextSelectedId]) : new Set());
         const nextSelected = nextSelectedId ? getCustomNode(next, nextSelectedId) : null;
@@ -174,6 +267,119 @@ export function CustomTreeWorkspacePage() {
         setNodeError('');
         resetRun();
     };
+
+    // Persist the current place so a refresh returns here.
+    useEffect(() => {
+        setUiSaveStatus(writeWorkspaceState<CustomUiState>(CUSTOM_UI_KEY, {
+            selectedNodeId,
+            selectedNodeIds: Array.from(selectedNodeIds),
+            traversalOrder,
+            searchMethod,
+            searchValue,
+            tool,
+            settingsOpen,
+            outputOpen,
+            speedMs,
+        }));
+    }, [
+        selectedNodeId, selectedNodeIds, traversalOrder, searchMethod,
+        searchValue, tool, settingsOpen, outputOpen, speedMs,
+    ]);
+
+    const saveStatus: SaveStatus = modelSaveStatus === 'stale' || uiSaveStatus === 'stale'
+        ? 'stale'
+        : modelSaveStatus === 'error' || uiSaveStatus === 'error'
+            ? 'error'
+            : 'saved';
+
+    // Undo/redo over tree snapshots (add/delete/move/connect/rename/clear).
+    const applyHistoryTree = useCallback((next: CustomTreeModel) => {
+        setConnectFromId(null);
+        setEditorError(null);
+        setTree(next);
+        setModelSaveStatus(writeCustomTree(next));
+        const ids = new Set(next.nodes.map((node) => node.id));
+        setSelectedNodeIds((current) => new Set(Array.from(current).filter((id) => ids.has(id))));
+        setSelectedNodeId((current) => {
+            const kept = current && ids.has(current) ? current : next.rootId;
+            setEditValue(kept ? getCustomNode(next, kept)?.value ?? '' : '');
+            return kept;
+        });
+        setNodeError('');
+        setRun(null);
+        setStepIndex(-1);
+        setIsPlaying(false);
+    }, []);
+    const history = useModelHistory(tree, applyHistoryTree);
+
+    const pasteClipboard = useCallback((clipboard: CustomTreeClipboard) => {
+        pasteCountRef.current += 1;
+        const step = 48 * ((pasteCountRef.current - 1) % 4 + 1);
+        const result = pasteCustomTreeClipboard(tree, clipboard, { x: step, y: step });
+        applyTree(result.tree, result.newRootIds[0] ?? null);
+        setSelectedNodeIds(new Set(result.newNodeIds));
+    }, [tree, applyTree]);
+
+    const copySelection = useCallback((): CustomTreeClipboard | null => {
+        const clipboard = copyCustomTreeSelection(tree, selectedNodeIds);
+        if (clipboard) {
+            clipboardRef.current = clipboard;
+            pasteCountRef.current = 0;
+        }
+        return clipboard;
+    }, [tree, selectedNodeIds]);
+
+    const handleCopy = useCallback(() => {
+        const clipboard = copySelection();
+        showToast(clipboard
+            ? `Copied ${clipboard.nodes.length} node${clipboard.nodes.length === 1 ? '' : 's'} (with subtrees) — Ctrl+V pastes.`
+            : 'Select a node first, then copy.');
+    }, [copySelection, showToast]);
+
+    const handlePaste = useCallback(() => {
+        if (!clipboardRef.current) {
+            showToast('Nothing copied yet — select nodes and press Ctrl+C.');
+            return;
+        }
+        pasteClipboard(clipboardRef.current);
+        showToast('Pasted as a new tree in the forest.');
+    }, [pasteClipboard, showToast]);
+
+    const handleDuplicate = useCallback(() => {
+        const clipboard = copySelection();
+        if (!clipboard) {
+            showToast('Select a node first, then duplicate.');
+            return;
+        }
+        pasteClipboard(clipboard);
+        showToast(`Duplicated ${clipboard.nodes.length} node${clipboard.nodes.length === 1 ? '' : 's'}.`);
+    }, [copySelection, pasteClipboard, showToast]);
+
+    const handleSelectAll = useCallback(() => {
+        setSelectedNodeIds(new Set(tree.nodes.map((node) => node.id)));
+        setSelectedNodeId(tree.rootId ?? tree.nodes[0]?.id ?? null);
+    }, [tree]);
+
+    const handleRenameShortcut = useCallback(() => {
+        if (!selectedNodeId) return;
+        setSettingsOpen(true);
+        window.requestAnimationFrame(() => {
+            const input = document.getElementById('custom-edit-value') as HTMLInputElement | null;
+            input?.focus();
+            input?.select();
+        });
+    }, [selectedNodeId]);
+
+    useWorkspaceShortcuts({
+        onUndo: history.undo,
+        onRedo: history.redo,
+        onCopy: handleCopy,
+        onPaste: handlePaste,
+        onDuplicate: handleDuplicate,
+        onSelectAll: handleSelectAll,
+        onRename: handleRenameShortcut,
+        onToggleHelp: () => setHelpOpen((open) => !open),
+    });
 
     const handleSelect = (nodeId: CustomTreeNodeId) => {
         const node = getCustomNode(tree, nodeId);
@@ -240,6 +446,7 @@ export function CustomTreeWorkspacePage() {
         }
         const fallback = selectedNode.parentId ?? result.tree.rootId;
         applyTree(result.tree, fallback);
+        showToast(`Deleted ${selectedNode.value}.`, history.undo);
         setNotice(result.removedIds.length > 1
             ? `Deleted ${selectedNode.value} and its ${result.removedIds.length - 1} descendant${result.removedIds.length === 2 ? '' : 's'}.`
             : `Deleted ${selectedNode.value}.`);
@@ -278,6 +485,7 @@ export function CustomTreeWorkspacePage() {
             .find((parentId) => parentId && getCustomNode(nextTree, parentId));
         applyTree(nextTree, firstParentId ?? nextTree.rootId);
         setNotice(`Deleted ${removedCount} node${removedCount === 1 ? '' : 's'} (selected subtrees).`);
+        showToast(`Deleted ${removedCount} node${removedCount === 1 ? '' : 's'}.`, history.undo);
     };
 
     const changeTool = (nextTool: CustomTreeTool) => {
@@ -318,7 +526,7 @@ export function CustomTreeWorkspacePage() {
         const pinned = setCustomNodePositions(tree, positions);
         if (!pinned.ok) return;
         setTree(pinned.tree);
-        setPersistenceError(writeCustomTree(pinned.tree));
+        setModelSaveStatus(writeCustomTree(pinned.tree));
     };
 
     const handleNodeActivate = (nodeId: CustomTreeNodeId) => {
@@ -441,6 +649,7 @@ export function CustomTreeWorkspacePage() {
                     <Link to="/learn" aria-label="Learn" data-tip="Learn" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden sm:inline-flex"><BookOpen aria-hidden="true" size={17} /></Link>
                     <Link to="/workspace/bst" aria-label="Tree workspace" data-tip="Tree workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><TreeDeciduous aria-hidden="true" size={17} /></Link>
                     <Link to="/workspace/graphs" aria-label="Graph workspace" data-tip="Graph workspace" data-tip-pos="bottom" className="tf-tip tf-icon-btn hidden md:inline-flex"><Network aria-hidden="true" size={17} /></Link>
+                    <ShortcutsHelpButton onClick={() => setHelpOpen(true)} />
                     <RepositoryLink />
                 </nav>
             </header>
@@ -459,8 +668,9 @@ export function CustomTreeWorkspacePage() {
                     className="tf-settings border-r border-white/10 p-3"
                     resize={settingsPanel.resize}
                 >
-                    <p className="flex shrink-0 items-center gap-2 px-1 font-mono text-[11px] text-text-muted" title="Saved on this device">
+                    <p className="flex shrink-0 flex-wrap items-center gap-2 px-1 font-mono text-[11px] text-text-muted">
                         {stats.nodeCount} nodes · {stats.treeCount} tree{stats.treeCount === 1 ? '' : 's'} · {stats.levels} levels · {stats.leafCount} leaves
+                        <SavedIndicator status={saveStatus} />
                     </p>
                     <SettingsSection icon={Shapes} title="Build" name="custom-settings" defaultOpen>
                         <p className="mb-2 text-[13px] leading-5 text-text-muted">
@@ -502,6 +712,7 @@ export function CustomTreeWorkspacePage() {
                                     const starter = starterCustomTree();
                                     applyTree(starter, starter.rootId);
                                     setNotice('Starter tree restored.');
+                                    showToast('Starter tree restored.', history.undo);
                                 }}
                             >
                                 <RotateCcw aria-hidden="true" size={16} />
@@ -513,6 +724,7 @@ export function CustomTreeWorkspacePage() {
                                 onClick={() => {
                                     applyTree(clearCustomTree(), null);
                                     setNotice('Tree cleared. Add a root to start again.');
+                                    showToast('Tree cleared.', history.undo);
                                 }}
                             >
                                 <Eraser aria-hidden="true" size={16} />
@@ -644,6 +856,10 @@ export function CustomTreeWorkspacePage() {
                                 panelId={PANEL_ID}
                             />
                             <span className="tf-toolbar-words"><h2 className="truncate text-sm font-medium">My tree</h2></span>
+                            <UndoRedoButtons history={history} />
+                            <span className="hidden pr-1 md:inline-flex">
+                                <SavedIndicator status={saveStatus} />
+                            </span>
                         <span className="tf-toolbar-words"><span className="min-w-0 truncate border-l border-white/10 pl-3 font-mono text-[11px] uppercase text-text-muted">
                             {run
                                 ? run.kind === 'search'
@@ -718,6 +934,15 @@ export function CustomTreeWorkspacePage() {
                                 onNodeSelect={handleSelect}
                                 onSelectionChange={handleSelectionChange}
                                 onDeleteSelected={handleDeleteSelected}
+                                onCopySelected={handleCopy}
+                                onDuplicateSelected={handleDuplicate}
+                                onRenameNode={(nodeId, value) => {
+                                    const result = renameCustomNode(tree, nodeId, value);
+                                    if (!result.ok) return result.error;
+                                    applyTree(result.tree, nodeId);
+                                    setNotice(`Renamed node to “${value.trim()}”.`);
+                                    return null;
+                                }}
                             />
                             {selectedNode && !settingsOpen && (
                                 <button
@@ -838,6 +1063,8 @@ export function CustomTreeWorkspacePage() {
                     </OutputSection>
                 </OutputPanel>
             </main>
+            <WorkspaceToast toast={toast} onDismiss={() => setToast(null)} />
+            <ShortcutsHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
         </div>
     );
 }
