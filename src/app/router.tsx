@@ -6,6 +6,8 @@ import { LearningHub } from '../features/learning/pages/LearningHub'
 import { TreeLessonPage } from '../features/learning/pages/TreeLessonPage'
 import { GraphLessonPage } from '../features/graphs/lessons/GraphLessonPage'
 import { GraphWorkspacePage } from '../features/graphs/workspace/GraphWorkspacePage'
+import { CspWorkspacePage } from '../features/csp/CspWorkspacePage'
+import { CspLessonPage } from '../features/csp/CspLessonPage'
 import { SeoHead } from './SeoHead'
 
 function NotFoundPage() {
@@ -37,6 +39,11 @@ export const router = createBrowserRouter([
         element: <LearningHub />
     },
     {
+        // Static "csp" outranks the dynamic tree segment below it.
+        path: '/learn/csp',
+        element: <CspLessonPage />
+    },
+    {
         path: '/learn/:treeType',
         element: <TreeLessonPage />
     },
@@ -59,6 +66,11 @@ export const router = createBrowserRouter([
         // Static "graphs" outranks :treeType for /workspace/graphs.
         path: '/workspace/graphs',
         element: <GraphWorkspacePage />,
+    },
+    {
+        // Static "csp" outranks :treeType for /workspace/csp.
+        path: '/workspace/csp',
+        element: <CspWorkspacePage />,
     },
     {
         path: '*',

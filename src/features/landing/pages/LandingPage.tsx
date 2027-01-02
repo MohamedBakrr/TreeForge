@@ -46,7 +46,7 @@ export function LandingPage() {
         <div className="min-h-screen bg-main-bg text-text-primary">
             <SeoHead
                 title="TreeForge | Learn Tree Data Structures Visually"
-                description="Learn trees, graph search, and game trees visually: build BST and AVL trees, then trace DFS, BFS, Dijkstra, A*, minimax, and alpha-beta step by step."
+                description="Learn trees, graph search, game trees, and constraint satisfaction visually: build BST and AVL trees, trace DFS, BFS, Dijkstra, A*, minimax, and alpha-beta, and solve CSPs with AC-3 and forward checking step by step."
                 path="/"
             />
             <SiteHeader />
@@ -64,7 +64,7 @@ export function LandingPage() {
                         </h1>
 
                         <p className="mt-7 max-w-[34rem] text-base leading-7 text-text-secondary md:text-lg md:leading-8">
-                            Explore trees, graph search, and game trees by building them, tracing their decisions, and seeing how each operation changes the whole.
+                            Explore trees, graph search, game trees, and constraint satisfaction by building them, tracing their decisions, and seeing how each operation changes the whole.
                         </p>
 
                         <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -76,6 +76,9 @@ export function LandingPage() {
                             </Link>
                             <Link to="/workspace/graphs" className="tf-button tf-button-secondary px-5">
                                 Build a graph
+                            </Link>
+                            <Link to="/workspace/csp" className="tf-button tf-button-secondary px-5">
+                                Solve a CSP
                             </Link>
                             <Link to="/learn" className="tf-button tf-button-secondary px-5">
                                 Explore the guide
@@ -161,8 +164,8 @@ export function LandingPage() {
 
                 <section aria-labelledby="journey-title" className="mx-auto max-w-[1360px] px-[var(--page-gutter)] pb-16">
                     <p className="tf-eyebrow text-accent-lime">CHOOSE YOUR PATH</p>
-                    <h2 id="journey-title" className="mt-3 text-3xl md:text-4xl">Two labs, one way of thinking.</h2>
-                    <div className="mt-8 grid gap-4 md:grid-cols-2">
+                    <h2 id="journey-title" className="mt-3 text-3xl md:text-4xl">Three labs, one way of thinking.</h2>
+                    <div className="mt-8 grid gap-4 md:grid-cols-3">
                         <Link to="/workspace/bst" className="tf-card group p-6 sm:p-8">
                             <p className="tf-eyebrow">01 / TREES</p>
                             <h3 className="mt-3 text-2xl">Build a tree, then search it</h3>
@@ -183,6 +186,18 @@ export function LandingPage() {
                             </p>
                             <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-accent-lime">
                                 Open the graph workspace <ArrowRight aria-hidden="true" size={16} className="transition-transform group-hover:translate-x-1" />
+                            </span>
+                        </Link>
+                        <Link to="/workspace/csp" className="tf-card group p-6 sm:p-8">
+                            <p className="tf-eyebrow">03 / CSP</p>
+                            <h3 className="mt-3 text-2xl">State the constraints, then solve</h3>
+                            <p className="mt-3 text-sm leading-6 text-text-secondary">
+                                Colour a map, place eight queens, or build your own variables and
+                                domains — then watch arc consistency, backtracking, and forward
+                                checking prune and search step by step.
+                            </p>
+                            <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-accent-lime">
+                                Open the CSP workspace <ArrowRight aria-hidden="true" size={16} className="transition-transform group-hover:translate-x-1" />
                             </span>
                         </Link>
                     </div>
@@ -207,6 +222,20 @@ export function LandingPage() {
                                     </div>
                                 </li>
                             ))}
+                            <li className="border-b border-border-main">
+                                <Link
+                                    to="/learn/csp"
+                                    className="group grid gap-2 py-5 sm:grid-cols-[2.5rem_1fr_1fr_auto] sm:items-center sm:gap-6"
+                                >
+                                    <span className="font-mono text-xs text-text-muted">12</span>
+                                    <span className="text-lg font-medium text-text-primary transition-colors group-hover:text-accent-lime">Constraint satisfaction</span>
+                                    <span className="max-w-md text-sm leading-5 text-text-muted">Variables, domains, and constraints — AC-3, backtracking, and forward checking.</span>
+                                    <span className="inline-flex items-center gap-3 text-xs text-text-muted sm:justify-self-end">
+                                        <span className="hidden font-mono sm:inline">CSP</span>
+                                        <ArrowRight aria-hidden="true" size={16} className="transition-transform group-hover:translate-x-1 group-hover:text-accent-lime" />
+                                    </span>
+                                </Link>
+                            </li>
                         </ol>
                     </div>
                 </section>

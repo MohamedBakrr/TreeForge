@@ -82,9 +82,9 @@ describe('GraphLessonPage', () => {
     it('shows progress, hub return, and previous/next across the whole guide', () => {
         renderLesson('/learn/graphs/dfs');
 
-        // DFS is lesson 5 of 11, right after the AVL tree chapter.
-        expect(screen.getByText(/Lesson 5 of 11/)).toBeTruthy();
-        expect(screen.getByRole('progressbar', { name: /lesson 5 of 11/ })).toBeTruthy();
+        // DFS is lesson 5 of 12, right after the AVL tree chapter.
+        expect(screen.getByText(/Lesson 5 of 12/)).toBeTruthy();
+        expect(screen.getByRole('progressbar', { name: /lesson 5 of 12/ })).toBeTruthy();
         expect(
             screen.getByRole('link', { name: /Back to the learning guide/ }).getAttribute('href'),
         ).toBe('/learn');
@@ -94,11 +94,13 @@ describe('GraphLessonPage', () => {
         ).toBe('/learn/graphs/bfs');
     });
 
-    it('ends the guide at alpha-beta with a return to the hub', () => {
+    it('hands over from alpha-beta to the CSP chapter', () => {
         renderLesson('/learn/graphs/alpha-beta');
 
-        expect(screen.getByText(/Lesson 11 of 11/)).toBeTruthy();
-        expect(screen.getByRole('link', { name: /GUIDE COMPLETE/ }).getAttribute('href')).toBe('/learn');
+        expect(screen.getByText(/Lesson 11 of 12/)).toBeTruthy();
+        expect(
+            screen.getByRole('link', { name: /NEXT LESSON.*Constraint satisfaction/ }).getAttribute('href'),
+        ).toBe('/learn/csp');
     });
 
     it('tracks the try-it checklist interactively', () => {

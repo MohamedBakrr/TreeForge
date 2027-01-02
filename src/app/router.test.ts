@@ -13,6 +13,8 @@ describe('router', () => {
 
         expect(paths).toContain('/learn/graphs/:algoId');
         expect(paths).toContain('/workspace/graphs');
+        expect(paths).toContain('/learn/csp');
+        expect(paths).toContain('/workspace/csp');
         expect(paths).toContain('/workspace/custom');
         expect(paths).toContain('/learn');
         expect(paths).toContain('/learn/:treeType');

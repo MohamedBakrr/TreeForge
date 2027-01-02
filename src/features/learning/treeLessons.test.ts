@@ -57,8 +57,8 @@ describe('treeLessons', () => {
 });
 
 describe('curriculum', () => {
-    it('orders all eleven lessons: trees first, then graph and game-tree chapters', () => {
-        expect(curriculum).toHaveLength(11);
+    it('orders all twelve lessons: trees, graph/game-tree chapters, then CSP', () => {
+        expect(curriculum).toHaveLength(12);
         expect(curriculum.map((entry) => entry.id)).toEqual([
             'general-tree',
             'binary-tree',
@@ -71,14 +71,15 @@ describe('curriculum', () => {
             'astar',
             'minimax',
             'alpha-beta',
+            'csp',
         ]);
-        expect(new Set(curriculum.map((entry) => entry.path)).size).toBe(11);
+        expect(new Set(curriculum.map((entry) => entry.path)).size).toBe(12);
     });
 
     it('links neighbours across the tree/graph boundary', () => {
         const avl = getLessonPosition('avl');
         expect(avl?.index).toBe(3);
-        expect(avl?.total).toBe(11);
+        expect(avl?.total).toBe(12);
         expect(avl?.previous?.path).toBe('/learn/bst');
         expect(avl?.next?.path).toBe('/learn/graphs/dfs');
 
@@ -90,8 +91,10 @@ describe('curriculum', () => {
     it('bookends the guide: no previous at the start, no next at the end', () => {
         expect(getLessonPosition('general-tree')?.previous).toBeUndefined();
         expect(getLessonPosition('general-tree')?.next?.id).toBe('binary-tree');
-        expect(getLessonPosition('alpha-beta')?.next).toBeUndefined();
+        expect(getLessonPosition('alpha-beta')?.next?.id).toBe('csp');
         expect(getLessonPosition('alpha-beta')?.previous?.id).toBe('minimax');
+        expect(getLessonPosition('csp')?.next).toBeUndefined();
+        expect(getLessonPosition('csp')?.entry.path).toBe('/learn/csp');
         expect(getLessonPosition('nope')).toBeUndefined();
     });
 });
