@@ -432,6 +432,7 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
                 'Watch the tie between A and C resolve leftmost: the chosen line is R → A → A3.',
                 'Switch Tree to “Early strength prunes whole subtrees”, keep Minimax, and note the root value 5.',
                 'Remember that value — the next lesson reaches it while reading only 5 of 8 leaves.',
+                'Have an exam tree of your own? Build it in Build your own tree (/workspace/custom): leaf values are the utilities, levels alternate MAX / MIN from the root, then run Minimax in the Game tree section.',
             ],
         },
         takeaways: [
@@ -494,6 +495,7 @@ export const graphLessons: Record<GraphLessonId, GraphLesson> = {
                 'Count the evaluated leaves: 5 of 8, with the answer still 5 via R → A → C → C2.',
                 'Switch Algorithm to Minimax on the same tree and confirm the identical value and chosen line.',
                 'Compare the two runs’ lengths — same decision, three leaves never read.',
+                'For exam questions, open Build your own tree (/workspace/custom), load “Exam example (α-β)” in the Game tree section, and run Alpha-beta: α/β sit beside every explored node and pruned branches turn red, exactly as you would annotate them on paper. Then build your own tree and solve it the same way.',
             ],
         },
         takeaways: [

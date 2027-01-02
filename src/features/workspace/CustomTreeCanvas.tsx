@@ -31,6 +31,19 @@ import {
     toggleSelection,
 } from '../../visualization/selectionGeometry';
 import { placePopover } from '../../visualization/popoverPlacement';
+import type { AlphaBetaBounds, GamePlayer } from '../../trees/general-tree/gameTree';
+
+/** Exam-style game overlay: backed-up values, α/β, pruned branches, levels. */
+export interface CustomTreeGameOverlay {
+    values: Record<CustomTreeNodeId, number>;
+    bounds: Record<CustomTreeNodeId, AlphaBetaBounds>;
+    prunedIds: ReadonlySet<CustomTreeNodeId>;
+    prunedTopIds: ReadonlySet<CustomTreeNodeId>;
+    playerById: Record<CustomTreeNodeId, GamePlayer>;
+    depthById: Record<CustomTreeNodeId, number>;
+    bestPathIds: ReadonlySet<CustomTreeNodeId>;
+    showBounds: boolean;
+}
 
 /** Free-builder tools, mirroring the graph editor rail. */
 export type CustomTreeTool = 'move' | 'pan' | 'add-node' | 'connect' | 'delete';
@@ -44,6 +57,9 @@ export interface CustomTreeCanvasProps {
     selectedNodeIds?: ReadonlySet<CustomTreeNodeId>;
     activeNodeId?: CustomTreeNodeId | null;
     visitedNodeIds?: ReadonlySet<CustomTreeNodeId>;
+    /** Minimax / alpha-beta overlay for the current playback step. */
+    gameOverlay?: CustomTreeGameOverlay | null;
+    legendText?: string;
     onNodeSelect: (nodeId: CustomTreeNodeId) => void;
     onSelectionChange?: (selectedIds: Set<CustomTreeNodeId>, primaryId: CustomTreeNodeId | null) => void;
     /** Bulk delete; the page removes topmost selected subtrees in order. */
@@ -111,6 +127,8 @@ export function CustomTreeCanvas({
     selectedNodeIds,
     activeNodeId,
     visitedNodeIds,
+    gameOverlay,
+    legendText,
     onNodeSelect,
     onSelectionChange,
     onDeleteSelected,
@@ -193,7 +211,7 @@ export function CustomTreeCanvas({
         return [{ id: node.id, x: position.x, y: position.y, radiusX: pillWidth / 2, radiusY: 20 }];
     });
     const fitBounds = selectableNodes.length > 0
-        ? boundsOfNodes(selectableNodes, 56)
+        ? boundsOfNodes(selectableNodes, gameOverlay ? 120 : 56)
         : { x: 0, y: 0, width: 800, height: 600 };
 
     const viewport = useCanvasViewport({
@@ -462,6 +480,10 @@ export function CustomTreeCanvas({
                             const to = positions.get(childId);
                             if (!to) return [];
                             const isActiveEdge = activeNodeId === childId || visitedNodeIds?.has(childId);
+                            const isPrunedEdge = gameOverlay?.prunedIds.has(childId) ?? false;
+                            const isBestEdge = Boolean(gameOverlay
+                                && gameOverlay.bestPathIds.has(node.id)
+                                && gameOverlay.bestPathIds.has(childId));
                             const child = getCustomNode(tree, childId);
                             return [(
                                 <g key={`${node.id}-${childId}`}>
@@ -470,9 +492,10 @@ export function CustomTreeCanvas({
                                         y1={from.y + 20}
                                         x2={to.x}
                                         y2={to.y - 20}
-                                        stroke={isActiveEdge ? '#c4ff68' : '#737871'}
-                                        strokeOpacity={isActiveEdge ? 0.9 : 0.82}
-                                        strokeWidth={isActiveEdge ? 2 : 1.5}
+                                        stroke={isPrunedEdge ? '#f87171' : isBestEdge || isActiveEdge ? '#c4ff68' : '#737871'}
+                                        strokeOpacity={isPrunedEdge ? 0.9 : isActiveEdge || isBestEdge ? 0.95 : 0.82}
+                                        strokeWidth={isBestEdge ? 3 : isActiveEdge || isPrunedEdge ? 2 : 1.5}
+                                        strokeDasharray={isPrunedEdge ? '6 4' : undefined}
                                         pointerEvents="none"
                                     />
                                     {tool === 'delete' && (
@@ -521,6 +544,37 @@ export function CustomTreeCanvas({
                     />
                 )}
 
+                {gameOverlay && (() => {
+                    const rows = new Map<number, { player: GamePlayer; ys: number[] }>();
+                    let maxX = Number.NEGATIVE_INFINITY;
+                    for (const node of tree.nodes) {
+                        const position = positions.get(node.id);
+                        const depth = gameOverlay.depthById[node.id];
+                        if (!position || depth === undefined) continue;
+                        maxX = Math.max(maxX, position.x);
+                        const row = rows.get(depth) ?? { player: gameOverlay.playerById[node.id], ys: [] };
+                        row.ys.push(position.y);
+                        rows.set(depth, row);
+                    }
+                    return Array.from(rows.entries()).map(([depth, row]) => (
+                        <text
+                            key={`level-${depth}`}
+                            x={maxX + 84}
+                            y={row.ys.reduce((sum, y) => sum + y, 0) / row.ys.length}
+                            textAnchor="middle"
+                            dy="0.35em"
+                            fill={row.player === 'max' ? '#c4ff68' : '#6ee7d8'}
+                            fontFamily="ui-monospace, monospace"
+                            fontSize="13"
+                            fontWeight="700"
+                            letterSpacing="2"
+                            pointerEvents="none"
+                        >
+                            {row.player === 'max' ? 'MAX' : 'MIN'}
+                        </text>
+                    ));
+                })()}
+
                 {tree.nodes.map((node) => {
                     const position = positions.get(node.id);
                     if (!position) return null;
@@ -531,19 +585,33 @@ export function CustomTreeCanvas({
                     const isConnectFrom = node.id === connectFromId;
                     const isActive = node.id === activeNodeId;
                     const isVisited = visitedNodeIds?.has(node.id) ?? false;
-                    const display = node.value.length > 12 ? `${node.value.slice(0, 11)}…` : node.value;
+                    const gameValue = gameOverlay?.values[node.id];
+                    const rawDisplay = gameValue !== undefined && node.childrenIds.length > 0
+                        ? (node.value === String(gameValue) || Number.isFinite(Number(node.value))
+                            ? String(gameValue)
+                            : `${node.value} = ${gameValue}`)
+                        : node.value;
+                    const display = rawDisplay.length > 12 ? `${rawDisplay.slice(0, 11)}…` : rawDisplay;
                     const pillWidth = Math.max(48, display.length * 8.5 + 24);
-                    const stroke = isConnectFrom
-                        ? '#6ee7d8'
-                        : isActive || isSelected ? '#c4ff68' : isVisited ? '#8ab4ff' : '#737871';
-                    const fill = isActive ? '#c4ff68' : isSelected ? '#20251a' : isVisited ? '#17202a' : '#171918';
+                    const isPruned = gameOverlay?.prunedIds.has(node.id) ?? false;
+                    const isPrunedTop = gameOverlay?.prunedTopIds.has(node.id) ?? false;
+                    const nodeBounds = gameOverlay?.showBounds ? gameOverlay.bounds[node.id] : undefined;
+                    const nodePlayer = gameOverlay?.playerById[node.id];
+                    const stroke = isPruned
+                        ? '#f87171'
+                        : isConnectFrom
+                            ? '#6ee7d8'
+                            : isActive || isSelected ? '#c4ff68' : isVisited ? '#8ab4ff' : '#737871';
+                    const fill = isPruned
+                        ? '#2a1414'
+                        : isActive ? '#c4ff68' : isSelected ? '#20251a' : isVisited ? '#17202a' : '#171918';
                     return (
                         <g
                             key={node.id}
                             transform={`translate(${position.x} ${position.y})`}
                             role="button"
                             tabIndex={0}
-                            aria-label={`Select node ${node.value}${isRoot ? ' (root)' : ''}`}
+                            aria-label={`Select node ${node.value}${isRoot ? ' (root)' : ''}${isPruned ? ' (pruned)' : ''}`}
                             aria-pressed={isSelected}
                             className="cursor-grab outline-none focus-visible:drop-shadow-[0_0_3px_rgba(196,255,104,0.8)] active:cursor-grabbing"
                             onDoubleClick={(event) => {
@@ -677,7 +745,7 @@ export function CustomTreeCanvas({
                             <text
                                 textAnchor="middle"
                                 dy="0.35em"
-                                fill={isActive ? '#070a08' : '#f2f3ee'}
+                                fill={isPruned ? '#fca5a5' : isActive ? '#070a08' : '#f2f3ee'}
                                 fontFamily="ui-monospace, SFMono-Regular, monospace"
                                 fontSize="13"
                                 fontWeight="600"
@@ -685,6 +753,46 @@ export function CustomTreeCanvas({
                             >
                                 {display}
                             </text>
+                            {nodePlayer && (
+                                <text
+                                    y={34}
+                                    textAnchor="middle"
+                                    fill={nodePlayer === 'max' ? '#c4ff68' : '#6ee7d8'}
+                                    fontFamily="ui-monospace, monospace"
+                                    fontSize="8"
+                                    fontWeight="700"
+                                    letterSpacing="1.5"
+                                    pointerEvents="none"
+                                >
+                                    {nodePlayer === 'max' ? 'MAX' : 'MIN'}
+                                </text>
+                            )}
+                            {nodeBounds && (
+                                <text
+                                    x={pillWidth / 2 + 8}
+                                    y={-8}
+                                    fill="#f2f3ee"
+                                    fontFamily="ui-monospace, monospace"
+                                    fontSize="11"
+                                    pointerEvents="none"
+                                    style={{ paintOrder: 'stroke', stroke: '#0b0d0c', strokeWidth: 3 }}
+                                >
+                                    <tspan x={pillWidth / 2 + 8} dy="0">{`α = ${nodeBounds.alpha === Number.NEGATIVE_INFINITY ? '-∞' : nodeBounds.alpha}`}</tspan>
+                                    <tspan x={pillWidth / 2 + 8} dy="14">{`β = ${nodeBounds.beta === Number.POSITIVE_INFINITY ? '+∞' : nodeBounds.beta}`}</tspan>
+                                </text>
+                            )}
+                            {isPrunedTop && (
+                                <text
+                                    x={pillWidth / 2 + 2}
+                                    y={-24}
+                                    fill="#f87171"
+                                    fontSize="14"
+                                    pointerEvents="none"
+                                    style={{ paintOrder: 'stroke', stroke: '#0b0d0c', strokeWidth: 3 }}
+                                >
+                                    ✂
+                                </text>
+                            )}
                         </g>
                     );
                 })}
@@ -782,7 +890,7 @@ export function CustomTreeCanvas({
                     </button>
                 )}
             </SelectionBar>
-            <CanvasLegend text="Double-click a node to rename it · Add node drops a node where you click · Connect links parent → child · unconnected nodes form a forest and still run" />
+            <CanvasLegend text={legendText ?? 'Double-click a node to rename it · Add node drops a node where you click · Connect links parent → child · unconnected nodes form a forest and still run'} />
             <CanvasControls
                 zoom={transform.zoom}
                 onZoomStep={zoomStep}

@@ -165,7 +165,7 @@ describe('CustomTreeWorkspacePage', () => {
         // Playback/output open from the canvas toggle, independent of settings.
         fireEvent.click(screen.getByRole('button', { name: 'Output' }));
         expect(screen.getByRole('complementary', { name: 'Custom tree output and trace' })).toBeTruthy();
-        expect(screen.getByText(/Run a search or traversal/)).toBeTruthy();
+        expect(screen.getByText(/Run a search, traversal, or game tree/)).toBeTruthy();
         expect(screen.getByLabelText('Playback speed')).toBeTruthy();
 
         fireEvent.click(reopen);
@@ -186,6 +186,40 @@ describe('CustomTreeWorkspacePage', () => {
         expect(screen.getByText(/0 nodes/)).toBeTruthy();
         fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
         expect(screen.getByText(/7 nodes/)).toBeTruthy();
+    });
+
+    it('loads the exam example and runs alpha-beta to root 11 with pruned branches', () => {
+        renderPage();
+        fireEvent.click(screen.getByRole('button', { name: 'Load exam alpha-beta example' }));
+        expect(screen.getByText(/Exam game tree loaded/)).toBeTruthy();
+        expect((screen.getByLabelText('Choose game algorithm') as HTMLSelectElement).value)
+            .toBe('alpha-beta');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Run game tree algorithm' }));
+        let next = screen.getByRole('button', { name: 'Next step' }) as HTMLButtonElement;
+        let guard = 0;
+        while (!next.disabled && guard < 120) {
+            fireEvent.click(next);
+            next = screen.getByRole('button', { name: 'Next step' }) as HTMLButtonElement;
+            guard += 1;
+        }
+        expect(screen.getAllByText(/Root value 11/).length).toBeGreaterThan(0);
+        expect(screen.getByText(/Final root α = 11, β = \+∞/)).toBeTruthy();
+        expect(screen.getAllByText(/pruned 6 branches/).length).toBeGreaterThan(0);
+        // Pruned branch tops are marked on the canvas.
+        expect(screen.getAllByRole('button', { name: /\(pruned\)/ }).length).toBeGreaterThan(0);
+    }, 30000);
+
+    it('persists game algorithm and root player after a refresh', () => {
+        const first = renderPage();
+        fireEvent.change(screen.getByLabelText('Choose game algorithm'), { target: { value: 'minimax' } });
+        fireEvent.change(screen.getByLabelText('Root player'), { target: { value: 'min' } });
+        first.unmount();
+
+        renderPage();
+        expect((screen.getByLabelText('Choose game algorithm') as HTMLSelectElement).value)
+            .toBe('minimax');
+        expect((screen.getByLabelText('Root player') as HTMLSelectElement).value).toBe('min');
     });
 
     it('double-click renames a node in place', () => {
