@@ -1,13 +1,13 @@
 <h1><img src="./public/treeforge.svg" alt="" width="40" align="center" /> TreeForge</h1>
 
-> An interactive visual lab for understanding trees, graph search, and game trees — their invariants, and the algorithms that operate on them.
+> An interactive visual lab for understanding trees, graph search, game trees, and constraint satisfaction — their invariants, and the algorithms that operate on them.
 
 [![Live app](https://img.shields.io/badge/live-tree--forge.vercel.app-C4FF68?style=flat&labelColor=080909)](https://tree-forge.vercel.app)
 [![Source](https://img.shields.io/badge/source-GitHub-171918?logo=github)](https://github.com/MohamedBakrr/treeforge)
 [![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-TreeForge pairs concise lessons with interactive workspaces. Learn a tree's rules, build real search trees, follow traversals one operation at a time, then trace graph-search and game-tree algorithms (DFS, BFS, uniform-cost search, Dijkstra, A*, minimax, alpha-beta) on built-in examples.
+TreeForge pairs concise lessons with interactive workspaces. Learn a tree's rules, build real search trees, follow traversals one operation at a time, then trace graph-search and game-tree algorithms (DFS, BFS, uniform-cost search, Dijkstra, A*, minimax, alpha-beta) on built-in examples, and solve constraint satisfaction problems (backtracking, forward checking, AC-3, MAC) on colouring and N-Queens.
 
 **Live application:** [tree-forge.vercel.app](https://tree-forge.vercel.app)  
 **Source repository:** [github.com/MohamedBakrr/treeforge](https://github.com/MohamedBakrr/treeforge)
@@ -35,6 +35,7 @@ TreeForge pairs concise lessons with interactive workspaces. Learn a tree's rule
 
 - Study four tree structures: general trees, binary trees, binary search trees (BSTs), and AVL trees.
 - Study seven graph and game-tree algorithms: DFS, BFS, uniform-cost search, Dijkstra, A*, minimax, and alpha-beta pruning, each with a lesson and a step-through workspace run.
+- Solve CSPs in the CSP workspace: the book's arc-consistency and forward-checking colouring examples, the arc-consistent-but-unsatisfiable triangle, map colouring, 4- and 8-Queens, or build your own variables, domains, and ≠ constraints — with backtracking, forward checking, AC-3 preprocessing, MAC, MRV, and least-constraining-value ordering.
 - Insert, edit, and delete values in the BST and AVL workspaces.
 - Reset a workspace to an empty tree.
 - Run BFS, DFS, inorder, preorder, postorder, or level-order traversal with animated progress, explanatory events, and the final value sequence.
@@ -69,9 +70,17 @@ The general-tree and binary-tree pages are learning chapters backed by engine cl
 
 Every chapter runs the same built-in example in the [graph workspace](https://tree-forge.vercel.app/workspace/graphs), with step-by-step playback of the frontier, path costs, and pruned branches.
 
+### Constraint satisfaction chapter
+
+| Chapter | Idea | Route |
+| --- | --- | --- |
+| Constraint satisfaction | Variables, domains, constraint graphs; AC-3 prunes unsupported values, backtracking + forward checking search what remains. | [`/learn/csp`](https://tree-forge.vercel.app/learn/csp) |
+
+The chapter's worked example is the AI301 book's three-variable colouring simulation, and the [CSP workspace](https://tree-forge.vercel.app/workspace/csp) solves it — plus map colouring and N-Queens — step by step.
+
 ## Interactive workspace
 
-Open the [BST workspace](https://tree-forge.vercel.app/workspace/bst), [AVL workspace](https://tree-forge.vercel.app/workspace/avl), or [graph workspace](https://tree-forge.vercel.app/workspace/graphs).
+Open the [BST workspace](https://tree-forge.vercel.app/workspace/bst), [AVL workspace](https://tree-forge.vercel.app/workspace/avl), [graph workspace](https://tree-forge.vercel.app/workspace/graphs), or [CSP workspace](https://tree-forge.vercel.app/workspace/csp).
 
 ### Edit the structure
 
@@ -92,7 +101,7 @@ Visual node offsets are presentation state; they do not alter the search-tree st
 
 ### Your place is saved
 
-Every workspace (BST, AVL, build-your-own tree, graphs) autosaves on this device: the model you built, whether you were in **Build your own** or on a named example, the algorithm, start/goal, traversal/search choices, the active tool, selection, panel state, and the camera pan/zoom. Refresh and you land exactly where you left off — a subtle **Saved** indicator confirms it. If the same workspace changes in another tab, the older tab refuses to overwrite the newer state and asks you to refresh instead.
+Every workspace (BST, AVL, build-your-own tree, graphs, CSP) autosaves on this device: the model you built, whether you were in **Build your own** or on a named example, the algorithm, start/goal, traversal/search choices, the active tool, selection, panel state, and the camera pan/zoom. Refresh and you land exactly where you left off — a subtle **Saved** indicator confirms it. If the same workspace changes in another tab, the older tab refuses to overwrite the newer state and asks you to refresh instead.
 
 ### Keyboard shortcuts
 
@@ -131,6 +140,8 @@ For a BST, inorder traversal yields values in ascending order. That property doe
 | `/learn/graphs/minimax` | Minimax chapter | Index |
 | `/learn/graphs/alpha-beta` | Alpha-beta pruning chapter | Index |
 | `/workspace/graphs` | Interactive graph/game-tree workspace | Index |
+| `/learn/csp` | Constraint satisfaction chapter | Index |
+| `/workspace/csp` | Interactive CSP solver workspace | Index |
 
 Unknown paths display a branded not-found page.
 

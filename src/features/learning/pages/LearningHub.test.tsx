@@ -5,7 +5,8 @@ import { graphLessonList } from '../../graphs/lessons/graphLessons';
 import { LearningHub } from './LearningHub';
 
 /**
- * Hub contract: four tree chapters, seven graph/game-tree chapters, every row
+ * Hub contract: four tree chapters, seven graph/game-tree chapters, the CSP
+ * chapter, every row
  * deep-linking to its lesson, the four-step lesson flow explained up front,
  * a start-at-lesson-1 entry point, and the workspace CTAs.
  */
@@ -34,7 +35,7 @@ describe('LearningHub', () => {
     it('lists all seven graph and game-tree chapters', () => {
         const { container } = renderHub();
 
-        expect(screen.getByText('LEARNING GUIDE / 11 CHAPTERS')).toBeTruthy();
+        expect(screen.getByText('LEARNING GUIDE / 12 CHAPTERS')).toBeTruthy();
         expect(screen.getByRole('heading', { level: 2, name: 'Then follow the search.' })).toBeTruthy();
         expect(graphLessonList).toHaveLength(7);
 
@@ -75,6 +76,7 @@ describe('LearningHub', () => {
         expect(rowText('/learn/bst')).toContain('BST workspace');
         expect(rowText('/learn/avl')).toContain('AVL workspace');
         expect(rowText('/learn/graphs/dfs')).toContain('graph workspace');
+        expect(rowText('/learn/csp')).toContain('CSP workspace');
     });
 
     it('offers the workspace calls to action', () => {
@@ -89,5 +91,8 @@ describe('LearningHub', () => {
         expect(
             screen.getByRole('link', { name: /Open the graph workspace/ }).getAttribute('href'),
         ).toBe('/workspace/graphs');
+        expect(
+            screen.getByRole('link', { name: /Open the CSP workspace/ }).getAttribute('href'),
+        ).toBe('/workspace/csp');
     });
 });

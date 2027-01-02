@@ -2,8 +2,8 @@ import { graphLessonList } from '../graphs/lessons/graphLessons';
 import { treeLessonList } from './treeLessons';
 
 /**
- * The guide as one ordered path: four tree chapters, then the seven graph
- * and game-tree chapters. The hub list, the per-lesson progress indicator,
+ * The guide as one ordered path: four tree chapters, the seven graph
+ * and game-tree chapters, then constraint satisfaction. The hub list, the per-lesson progress indicator,
  * and the previous/next pager all read this single ordering, so the three
  * can never disagree about what comes after what.
  */
@@ -14,7 +14,7 @@ export interface CurriculumEntry {
     title: string;
     /** Route of the lesson page. */
     path: string;
-    track: 'trees' | 'graphs';
+    track: 'trees' | 'graphs' | 'csp';
     trackLabel: string;
 }
 
@@ -33,6 +33,13 @@ export const curriculum: CurriculumEntry[] = [
         track: 'graphs',
         trackLabel: lesson.family === 'search' ? 'Graph search' : 'Game trees',
     })),
+    {
+        id: 'csp',
+        title: 'Constraint satisfaction',
+        path: '/learn/csp',
+        track: 'csp',
+        trackLabel: 'Constraint satisfaction',
+    },
 ];
 
 /** The four steps every lesson flows through, in order. */

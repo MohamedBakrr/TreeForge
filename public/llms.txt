@@ -1,15 +1,15 @@
 # TreeForge
 
-> TreeForge is an interactive educational application for learning trees, graph search, and game trees through visual examples, editable trees, and step-by-step algorithm traces.
+> TreeForge is an interactive educational application for learning trees, graph search, game trees, and constraint satisfaction through visual examples, editable trees, and step-by-step algorithm traces.
 
 ## Product
 
-TreeForge helps learners understand general trees, binary trees, binary search trees, and AVL trees, then graph-search algorithms (DFS, BFS, uniform-cost search, Dijkstra, A*) and game trees (minimax, alpha-beta pruning). The interactive BST and AVL workspaces support node insertion, editing, deletion, repositioning, and inorder, preorder, postorder, and level-order traversal. The graph workspace runs each search and game-tree algorithm on built-in examples with step-by-step playback.
+TreeForge helps learners understand general trees, binary trees, binary search trees, and AVL trees, then graph-search algorithms (DFS, BFS, uniform-cost search, Dijkstra, A*), game trees (minimax, alpha-beta pruning), and constraint satisfaction (backtracking, forward checking, AC-3 arc consistency, MAC). The interactive BST and AVL workspaces support node insertion, editing, deletion, repositioning, and inorder, preorder, postorder, and level-order traversal. The graph workspace runs each search and game-tree algorithm on built-in examples with step-by-step playback, and the CSP workspace solves graph colouring, map colouring, N-Queens, and build-your-own CSPs step by step.
 
 ## Pages
 
 - [Home](https://tree-forge.vercel.app/): Product introduction and links to learning materials.
-- [Learning hub](https://tree-forge.vercel.app/learn): Overview of the tree, graph, and game-tree chapters.
+- [Learning hub](https://tree-forge.vercel.app/learn): Overview of the tree, graph, game-tree, and CSP chapters.
 - [General trees](https://tree-forge.vercel.app/learn/general-tree): Parent-child hierarchies with any number of children.
 - [Binary trees](https://tree-forge.vercel.app/learn/binary-tree): Trees with at most two child positions and no implied ordering.
 - [Binary search trees](https://tree-forge.vercel.app/learn/bst): Ordered binary trees and search operations.
@@ -23,7 +23,9 @@ TreeForge helps learners understand general trees, binary trees, binary search t
 - [Alpha-beta pruning](https://tree-forge.vercel.app/learn/graphs/alpha-beta): Skip branches that cannot change any decision above them.
 - [Interactive BST workspace](https://tree-forge.vercel.app/workspace/bst): Build and explore a binary search tree.
 - [Interactive AVL workspace](https://tree-forge.vercel.app/workspace/avl): Build and explore a self-balancing AVL tree.
+- [Constraint satisfaction](https://tree-forge.vercel.app/learn/csp): Variables, domains, constraint graphs, AC-3, backtracking, and forward checking.
 - [Interactive graph workspace](https://tree-forge.vercel.app/workspace/graphs): Step through graph-search and game-tree algorithms on built-in examples.
+- [Interactive CSP workspace](https://tree-forge.vercel.app/workspace/csp): Solve colouring, N-Queens, and custom CSPs with backtracking, forward checking, AC-3, and MAC.
 
 ## Technical notes
 

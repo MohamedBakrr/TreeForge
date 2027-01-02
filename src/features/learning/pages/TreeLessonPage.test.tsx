@@ -23,7 +23,7 @@ describe('TreeLessonPage', () => {
             expect(screen.getByRole('heading', { level: 1, name: lesson.title })).toBeTruthy();
             expect(document.title).toContain(lesson.title);
             expect(screen.getByText('TREE STRUCTURES / CHAPTER')).toBeTruthy();
-            expect(screen.getByText(new RegExp(`Lesson ${index + 1} of 11`))).toBeTruthy();
+            expect(screen.getByText(new RegExp(`Lesson ${index + 1} of 12`))).toBeTruthy();
 
             // Step 1: the idea. Step 2: example diagram, walkthrough, costs.
             expect(screen.getByText(lesson.rule)).toBeTruthy();

@@ -12,6 +12,7 @@ const NAV_ITEMS = [
     { to: '/workspace/bst', label: 'Tree workspace' },
     { to: '/workspace/custom', label: 'My own tree' },
     { to: '/workspace/graphs', label: 'Graph workspace' },
+    { to: '/workspace/csp', label: 'CSP workspace' },
 ] as const;
 
 export function SiteHeader() {
@@ -58,7 +59,7 @@ export function SiteFooter() {
                         TREE<span className="text-accent-lime">FORGE</span>
                     </p>
                     <p className="mt-3 max-w-xs text-sm leading-6 text-text-muted">
-                        A hands-on visual lab for trees, graph search, and game trees. Build the structure,
+                        A hands-on visual lab for trees, graph search, game trees, and CSPs. Build the structure,
                         run the algorithm, watch every decision.
                     </p>
                 </div>
@@ -69,6 +70,7 @@ export function SiteFooter() {
                         <p><Link className="transition-colors hover:text-accent-lime" to="/learn/bst">Binary search trees</Link></p>
                         <p><Link className="transition-colors hover:text-accent-lime" to="/learn/graphs/dijkstra">Dijkstra</Link></p>
                         <p><Link className="transition-colors hover:text-accent-lime" to="/learn/graphs/astar">A* search</Link></p>
+                        <p><Link className="transition-colors hover:text-accent-lime" to="/learn/csp">Constraint satisfaction</Link></p>
                     </div>
                 </nav>
                 <nav aria-label="Workspaces" className="text-sm">
@@ -78,6 +80,7 @@ export function SiteFooter() {
                         <p><Link className="transition-colors hover:text-accent-lime" to="/workspace/avl">AVL workspace</Link></p>
                         <p><Link className="transition-colors hover:text-accent-lime" to="/workspace/custom">Build your own tree</Link></p>
                         <p><Link className="transition-colors hover:text-accent-lime" to="/workspace/graphs">Graph workspace</Link></p>
+                        <p><Link className="transition-colors hover:text-accent-lime" to="/workspace/csp">CSP workspace</Link></p>
                     </div>
                 </nav>
             </div>
