@@ -40,6 +40,7 @@ import {
     clearCustomTree,
     connectCustomNodes,
     customNodeDepth,
+    customNodeLabel,
     customTreeStats,
     disconnectCustomNode,
     getCustomNode,
@@ -491,8 +492,8 @@ export function CustomTreeWorkspacePage() {
         // Keep the parent selected so siblings can be added one after another.
         applyTree(result.tree, parentForNewNode?.id ?? result.nodeId);
         setNotice(parentForNewNode
-            ? `Added “${newValue.trim()}” as a child of ${parentForNewNode.value}. Select it on the canvas to branch from it.`
-            : `Root “${newValue.trim()}” created. Add children to it below.`);
+            ? `Added ${newValue.trim() ? `“${newValue.trim()}”` : 'an empty node'} as a child of ${customNodeLabel(parentForNewNode.value)}. Select it on the canvas to branch from it.`
+            : `${newValue.trim() ? `Root “${newValue.trim()}”` : 'Empty root'} created. Add children to it below.`);
     };
 
     const handleRename = (event: FormEvent<HTMLFormElement>) => {
@@ -504,7 +505,7 @@ export function CustomTreeWorkspacePage() {
             return;
         }
         applyTree(result.tree, selectedNode.id);
-        setNotice(`Renamed node to “${editValue.trim()}”.`);
+        setNotice(editValue.trim() ? `Renamed node to “${editValue.trim()}”.` : 'Node cleared — it is empty now.');
     };
 
     const handleMakeRoot = () => {
@@ -515,7 +516,7 @@ export function CustomTreeWorkspacePage() {
             return;
         }
         applyTree(result.tree, selectedNode.id);
-        setNotice(`${selectedNode.value} is now the root — the path to the old root was reversed.`);
+        setNotice(`${customNodeLabel(selectedNode.value)} is now the root — the path to the old root was reversed.`);
     };
 
     const handleDelete = () => {
@@ -527,10 +528,10 @@ export function CustomTreeWorkspacePage() {
         }
         const fallback = selectedNode.parentId ?? result.tree.rootId;
         applyTree(result.tree, fallback);
-        showToast(`Deleted ${selectedNode.value}.`, history.undo);
+        showToast(`Deleted ${customNodeLabel(selectedNode.value)}.`, history.undo);
         setNotice(result.removedIds.length > 1
-            ? `Deleted ${selectedNode.value} and its ${result.removedIds.length - 1} descendant${result.removedIds.length === 2 ? '' : 's'}.`
-            : `Deleted ${selectedNode.value}.`);
+            ? `Deleted ${customNodeLabel(selectedNode.value)} and its ${result.removedIds.length - 1} descendant${result.removedIds.length === 2 ? '' : 's'}.`
+            : `Deleted ${customNodeLabel(selectedNode.value)}.`);
     };
 
     /**
@@ -575,19 +576,14 @@ export function CustomTreeWorkspacePage() {
         setEditorError(null);
     };
 
-    /** Smallest positive integer label not already used, for click-placed nodes. */
-    const autoValue = (model: CustomTreeModel): string => {
-        const used = new Set(model.nodes.map((node) => node.value));
-        let candidate = 1;
-        while (used.has(String(candidate))) candidate += 1;
-        return String(candidate);
-    };
-
     const handleAddNodeAt = (
         point: { x: number; y: number },
         positions: ReadonlyMap<CustomTreeNodeId, { x: number; y: number }>,
     ) => {
-        const value = newValue.trim() || autoValue(tree);
+        // Click-placed nodes start EMPTY unless a value was typed in
+        // Build settings: in a game tree only leaves carry a utility,
+        // so internal nodes must not be born with a placeholder number.
+        const value = newValue.trim();
         const pinned = setCustomNodePositions(tree, positions);
         const materialised = pinned.ok ? pinned.tree : tree;
         const result = addFreeNode(materialised, value, point.x, point.y);
@@ -597,7 +593,9 @@ export function CustomTreeWorkspacePage() {
         }
         setNewValue('');
         applyTree(result.tree, result.nodeId);
-        setNotice(`Node ${value} placed. Rename it in Node settings, or use Connect to link it as a child.`);
+        setNotice(value
+            ? `Node ${value} placed. Use Connect to link it as a child.`
+            : 'Empty node placed. Double-click it to set a value (leaves only in a game tree), or use Connect to link it as a child.');
     };
 
     const handleMoveNodes = (
@@ -621,8 +619,8 @@ export function CustomTreeWorkspacePage() {
             }
             applyTree(result.tree, result.tree.rootId);
             setNotice(node.childrenIds.length > 0
-                ? `Deleted ${node.value}. Its ${node.childrenIds.length} child${node.childrenIds.length === 1 ? '' : 'ren'} stayed as separate trees.`
-                : `Deleted ${node.value}.`);
+                ? `Deleted ${customNodeLabel(node.value)}. Its ${node.childrenIds.length} child${node.childrenIds.length === 1 ? '' : 'ren'} stayed as separate trees.`
+                : `Deleted ${customNodeLabel(node.value)}.`);
             return;
         }
         if (tool !== 'connect') return;
@@ -630,7 +628,7 @@ export function CustomTreeWorkspacePage() {
             setConnectFromId(nodeId);
             handleSelect(nodeId);
             setEditorError(null);
-            setNotice(`Connect: now click the child of ${node.value}.`);
+            setNotice(`Connect: now click the child of ${customNodeLabel(node.value)}.`);
             return;
         }
         if (connectFromId === nodeId) {
@@ -646,7 +644,7 @@ export function CustomTreeWorkspacePage() {
             return;
         }
         applyTree(result.tree, nodeId);
-        setNotice(`Linked ${parent?.value ?? ''} → ${node.value}.`);
+        setNotice(`Linked ${customNodeLabel(parent?.value ?? '')} → ${customNodeLabel(node.value)}.`);
     };
 
     const handleDisconnect = (childId: CustomTreeNodeId) => {
@@ -657,7 +655,7 @@ export function CustomTreeWorkspacePage() {
             return;
         }
         applyTree(result.tree, childId);
-        setNotice(`${child?.value ?? 'Node'} detached — it is its own tree now.`);
+        setNotice(`${customNodeLabel(child?.value ?? '')} detached — it is its own tree now.`);
     };
 
     const startRun = (nextRun: RunState) => {
@@ -780,9 +778,10 @@ export function CustomTreeWorkspacePage() {
                     </p>
                     <SettingsSection icon={Shapes} title="Build" name="custom-settings" defaultOpen>
                         <p className="mb-2 text-[13px] leading-5 text-text-muted">
-                            Free build, like the graph: the Add node tool drops a node where you
-                            click, Connect links parent → child, drag moves nodes. Unconnected
-                            nodes form a forest — runs cover every tree. Or add a child below:
+                            Free build, like the graph: the Add node tool drops an empty node
+                            where you click, Connect links parent → child, drag moves nodes.
+                            Only leaves need a value (double-click to set it) — internal
+                            nodes stay empty, like a game tree. Or add a child below:
                         </p>
                         <form onSubmit={handleAdd}>
                             <label htmlFor="custom-new-value" className="sr-only">New node value</label>
@@ -795,7 +794,7 @@ export function CustomTreeWorkspacePage() {
                                     setNewValue(event.target.value);
                                     if (addError) setAddError('');
                                 }}
-                                placeholder={parentForNewNode ? 'e.g. 42 or hello' : 'e.g. Root'}
+                                placeholder="Value (optional — empty is fine)"
                                 aria-describedby={addError ? 'custom-new-value-error' : undefined}
                                 aria-invalid={Boolean(addError)}
                                 className="tf-input"
@@ -805,7 +804,7 @@ export function CustomTreeWorkspacePage() {
                             )}
                             <button type="submit" className="tf-button tf-button-primary mt-2 min-h-10 w-full">
                                 <Plus aria-hidden="true" size={15} />
-                                <span className="min-w-0 wrap-break-word">{parentForNewNode ? `Add child to ${parentForNewNode.value}` : 'Add root'}</span>
+                                <span className="min-w-0 wrap-break-word">{parentForNewNode ? `Add child to ${customNodeLabel(parentForNewNode.value)}` : 'Add root'}</span>
                             </button>
                         </form>
 
@@ -844,10 +843,10 @@ export function CustomTreeWorkspacePage() {
                     <SettingsSection icon={Info} title="Node" name="custom-settings">
                         {selectedNode ? (
                             <>
-                                <p className="wrap-break-word font-mono text-3xl tracking-tight">{selectedNode.value}</p>
+                                <p className="wrap-break-word font-mono text-3xl tracking-tight">{customNodeLabel(selectedNode.value)}</p>
                                 <p className="mt-1 text-sm text-text-secondary">
                                     {selectedNode.parentId
-                                        ? `Child of ${getCustomNode(tree, selectedNode.parentId)?.value ?? '—'}`
+                                        ? `Child of ${customNodeLabel(getCustomNode(tree, selectedNode.parentId)?.value ?? '')}`
                                         : selectedNode.id === tree.rootId ? 'Root node' : 'Root of its own tree'}
                                     {' · '}depth {selectedDepth} · {selectedNode.childrenIds.length} children
                                     {' · '}subtree of {selectedSubtreeSize}
@@ -898,9 +897,11 @@ export function CustomTreeWorkspacePage() {
                         <p className="mb-2 text-[13px] leading-5 text-text-muted">
                             Exam-style game tree: set each level to MAX or MIN below
                             (alternating from the root by default), children are visited
-                            left to right as drawn, and leaf values are the utilities
-                            (numbers). Internal values are backed up for you. Build it
-                            with the canvas tools, double-click leaves to set utilities.
+                            left to right as drawn. Every node starts empty — only
+                            leaves carry a value, the utility (a number); internal
+                            nodes stay empty and their values are backed up for you.
+                            Build it with the canvas tools, double-click leaves to
+                            set utilities.
                         </p>
                         <label htmlFor="custom-game-algorithm" className="sr-only">Choose game algorithm</label>
                         <select
@@ -1170,7 +1171,7 @@ export function CustomTreeWorkspacePage() {
                                     const result = renameCustomNode(tree, nodeId, value);
                                     if (!result.ok) return result.error;
                                     applyTree(result.tree, nodeId);
-                                    setNotice(`Renamed node to “${value.trim()}”.`);
+                                    setNotice(value.trim() ? `Renamed node to “${value.trim()}”.` : 'Node cleared — it is empty now.');
                                     return null;
                                 }}
                             />
@@ -1178,11 +1179,11 @@ export function CustomTreeWorkspacePage() {
                                 <button
                                     type="button"
                                     onClick={() => setSettingsOpen(true)}
-                                    aria-label={`Open settings for node ${selectedNode.value}`}
+                                    aria-label={`Open settings for node ${customNodeLabel(selectedNode.value)}`}
                                     className="tf-expand tf-float tf-tool-btn absolute left-3 top-20 z-20 max-w-[calc(100%-1.5rem)] text-xs"
                                 >
                                     <Info aria-hidden="true" size={15} />
-                                    <span aria-hidden="true" className="tf-expand-label">Node {selectedNode.value}</span>
+                                    <span aria-hidden="true" className="tf-expand-label">Node {customNodeLabel(selectedNode.value)}</span>
                                 </button>
                             )}
                         </div>
@@ -1232,7 +1233,7 @@ export function CustomTreeWorkspacePage() {
                                         {steps.slice(0, stepIndex + 1).map((step, index) => (
                                             <li key={`${step.nodeId}-${index}`} className="flex items-center gap-2">
                                                 <span className={`tf-chip ${index === stepIndex ? 'tf-chip-active' : ''}`}>
-                                                    {step.value}
+                                                    {step.value || '∅'}
                                                 </span>
                                                 {index < stepIndex && (
                                                     <ArrowRight aria-hidden="true" size={13} className="text-text-muted" />
@@ -1290,7 +1291,7 @@ export function CustomTreeWorkspacePage() {
                                         <p className="mt-2 text-base font-semibold text-accent-lime">
                                             Root value {run.result.rootValue}
                                             {run.result.bestChildId
-                                                ? ` · best move → ${getCustomNode(tree, run.result.bestChildId)?.value ?? ''}`
+                                                ? ` · best move → ${run.result.values[run.result.bestChildId]}`
                                                 : ''}
                                         </p>
                                         <p className="mt-2 text-sm text-text-secondary">
@@ -1299,7 +1300,7 @@ export function CustomTreeWorkspacePage() {
                                                 : `Read all ${run.result.totalLeaves} leaves — minimax never prunes.`}
                                         </p>
                                         <p className="mt-2 wrap-break-word font-mono text-sm leading-6 text-text-secondary" aria-label="Best line">
-                                            {run.result.bestPathIds.map((id) => getCustomNode(tree, id)?.value ?? id).join(' → ')}
+                                            {run.result.bestPathIds.map((id) => run.result.values[id] ?? customNodeLabel(getCustomNode(tree, id)?.value ?? '')).join(' → ')}
                                         </p>
                                     </div>
                                 )}
@@ -1313,7 +1314,7 @@ export function CustomTreeWorkspacePage() {
                     </OutputSection>
                     <OutputSection title="Trace" className="flex min-h-0 flex-1 flex-col pt-3">
                         <TraceList
-                            items={steps.map((step) => ({ type: step.value, message: step.message }))}
+                            items={steps.map((step) => ({ type: step.value || '∅', message: step.message }))}
                             currentIndex={stepIndex}
                             label="Trace"
                             emptyText="No run yet."

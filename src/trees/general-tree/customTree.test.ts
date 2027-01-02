@@ -77,11 +77,22 @@ describe('custom general tree engine', () => {
         expect(tree.nodes.map((node) => node.value)).toEqual(['root', '1', 'two', '3', '4']);
     });
 
-    it('rejects empty values and unknown parents as data', () => {
+    it('adds blank nodes (game-tree internal nodes start empty) and rejects unknown parents', () => {
         const tree = sampleTree();
-        expect(addCustomChild(tree, 'a', '   ')).toMatchObject({ ok: false });
+        const blank = addCustomChild(tree, 'a', '   ', 'blank');
+        expect(blank.ok).toBe(true);
+        if (blank.ok) {
+            expect(getCustomNode(blank.tree, 'blank')?.value).toBe('');
+            // Blank nodes persist: validation round-trips them.
+            expect(validateCustomTree(blank.tree)).toEqual(blank.tree);
+            expect(validateCustomTree(JSON.parse(JSON.stringify(blank.tree)))).toEqual(blank.tree);
+        }
+        const free = addFreeNode(tree, '', 10, 20, 'free-blank');
+        expect(free.ok).toBe(true);
+        if (free.ok) expect(getCustomNode(free.tree, 'free-blank')?.value).toBe('');
         expect(addCustomChild(tree, 'missing', 'X')).toMatchObject({ ok: false });
         expect(addCustomChild(createCustomTree(), 'missing', 'X')).toMatchObject({ ok: false });
+        expect(addCustomChild(tree, 'a', 'x'.repeat(25))).toMatchObject({ ok: false });
     });
 
     it('adding with no parent beside existing roots starts a new tree, main root stays', () => {
@@ -104,13 +115,15 @@ describe('custom general tree engine', () => {
         }
     });
 
-    it('renames a node and rejects blank values', () => {
+    it('renames a node and can clear it back to empty', () => {
         const tree = sampleTree();
         const renamed = renameCustomNode(tree, 'c', '  hello ');
         expect(renamed.ok).toBe(true);
         if (renamed.ok) expect(getCustomNode(renamed.tree, 'c')?.value).toBe('hello');
         expect(getCustomNode(tree, 'c')?.value).toBe('C');
-        expect(renameCustomNode(tree, 'c', '')).toMatchObject({ ok: false });
+        const cleared = renameCustomNode(tree, 'c', '  ');
+        expect(cleared.ok).toBe(true);
+        if (cleared.ok) expect(getCustomNode(cleared.tree, 'c')?.value).toBe('');
         expect(renameCustomNode(tree, 'missing', 'X')).toMatchObject({ ok: false });
     });
 
@@ -261,10 +274,15 @@ describe('custom general tree engine', () => {
                 { id: 'a', value: 'A2', parentId: 'a', childrenIds: [] },
             ],
         })).toBeNull();
-        // Blank value.
+        // Blank value is a valid empty node (game-tree internal / unset leaf).
         expect(validateCustomTree({
             rootId: 'a',
             nodes: [{ id: 'a', value: '  ', parentId: null, childrenIds: [] }],
+        })).toEqual({ rootId: 'a', nodes: [{ id: 'a', value: '', parentId: null, childrenIds: [] }] });
+        // Over-long value still rejected.
+        expect(validateCustomTree({
+            rootId: 'a',
+            nodes: [{ id: 'a', value: 'x'.repeat(25), parentId: null, childrenIds: [] }],
         })).toBeNull();
     });
 });
@@ -296,7 +314,7 @@ describe('free forest: unconnected nodes, connect/disconnect, BFS/DFS', () => {
 
     it('addFreeNode applies the same value validation and rejects bad positions/ids', () => {
         const tree = forestTree();
-        expect(addFreeNode(tree, '   ', 0, 0)).toMatchObject({ ok: false });
+        expect(addFreeNode(tree, '   ', 0, 0, 'blank-free')).toMatchObject({ ok: true });
         expect(addFreeNode(tree, 'x'.repeat(25), 0, 0)).toMatchObject({ ok: false });
         expect(addFreeNode(tree, 'Z', Number.NaN, 0)).toMatchObject({ ok: false });
         expect(addFreeNode(tree, 'Z', 0, Number.POSITIVE_INFINITY)).toMatchObject({ ok: false });
