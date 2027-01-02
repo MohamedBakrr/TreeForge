@@ -88,7 +88,15 @@ Open the [BST workspace](https://tree-forge.vercel.app/workspace/bst), [AVL work
 - Drag the canvas background to pan.
 - Use the zoom controls or a two-finger pinch gesture to zoom. Reset canvas view restores the default zoom and pan.
 
-Visual node offsets are presentation state; they do not alter the search-tree structure. Positions reset when the workspace is reloaded.
+Visual node offsets are presentation state; they do not alter the search-tree structure.
+
+### Your place is saved
+
+Every workspace (BST, AVL, build-your-own tree, graphs) autosaves on this device: the model you built, whether you were in **Build your own** or on a named example, the algorithm, start/goal, traversal/search choices, the active tool, selection, panel state, and the camera pan/zoom. Refresh and you land exactly where you left off — a subtle **Saved** indicator confirms it. If the same workspace changes in another tab, the older tab refuses to overwrite the newer state and asks you to refresh instead.
+
+### Keyboard shortcuts
+
+`Ctrl/⌘+Z` undo · `Ctrl/⌘+Shift+Z` / `Ctrl+Y` redo · `Ctrl/⌘+C` / `Ctrl/⌘+V` copy/paste selected nodes (graph copies keep internal edges, weights and g/h, with names made unique; tree copies take whole subtrees) · `Ctrl/⌘+D` duplicate · `Ctrl/⌘+A` select all · `Delete`/`Backspace` delete selection · `F2` or double-click rename a node (graph names up to 12 characters, unique; tree values up to 24) · `V`/`H` select/pan tools · hold `Space` to pan · `Esc` clear selection · `?` opens the in-app shortcuts list. Shortcuts pause while typing in a field. Deleting or clearing shows a toast with an **Undo** action.
 
 ### Run a traversal
 

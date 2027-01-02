@@ -1,6 +1,11 @@
 import { addEdge, addNode, createGraph } from '../../../graphs/core/model';
 import { GraphModel } from '../../../graphs/core/types';
 import { validateGraphModel } from '../../../graphs/validation';
+import {
+    readWorkspaceState,
+    writeWorkspaceState,
+    type WriteStateResult,
+} from '../../../app/workspaceState';
 
 /**
  * Persistence for the user's own graph, plus a friendly starter graph so the
@@ -46,21 +51,19 @@ export function starterGraph(): GraphModel {
 }
 
 export function readCustomGraph(): GraphModel {
-    try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (!raw) return starterGraph();
-        const parsed: unknown = JSON.parse(raw);
-        const validated = validateGraphModel(parsed);
-        return validated.ok ? validated.value : starterGraph();
-    } catch {
-        return starterGraph();
-    }
+    // Envelope-aware read; legacy raw saves (pre-envelope) still load.
+    const { data } = readWorkspaceState(STORAGE_KEY, (value) => {
+        const validated = validateGraphModel(value);
+        return validated.ok ? validated.value : null;
+    });
+    return data ?? starterGraph();
 }
 
-export function writeCustomGraph(model: GraphModel): void {
-    try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(model));
-    } catch {
-        // Storage full/blocked: editing still works for the session.
-    }
+/**
+ * Autosave. Returns 'stale' when another tab saved a newer graph after
+ * this tab loaded — the write is refused so the newer graph is never
+ * silently overwritten by this tab's older snapshot.
+ */
+export function writeCustomGraph(model: GraphModel): WriteStateResult {
+    return writeWorkspaceState(STORAGE_KEY, model);
 }

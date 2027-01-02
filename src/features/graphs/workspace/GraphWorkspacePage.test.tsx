@@ -254,7 +254,7 @@ describe('GraphWorkspacePage', () => {
         expect(screen.getByRole('heading', { name: /DFS spanning tree/ })).toBeTruthy();
         expect(container.querySelector('svg[aria-label^="Converted DFS tree"]')).toBeTruthy();
         click('Back to graph');
-        expect(screen.getByText(/nodes · .* edges · saved/)).toBeTruthy();
+        expect(screen.getByText(/nodes · .* edges/)).toBeTruthy();
     });
 
     it('hides settings while playback stays in the right output sidebar', () => {
@@ -274,5 +274,41 @@ describe('GraphWorkspacePage', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
         expect(screen.getByRole('button', { name: 'Run algorithm' })).toBeTruthy();
+    });
+
+    it('restores Build your own + algorithm + tool after a refresh instead of the example', () => {
+        const first = renderWorkspace();
+        fireEvent.change(screen.getByLabelText('Graph source'), { target: { value: 'custom' } });
+        pickAlgorithm('A*');
+        fireEvent.click(screen.getByRole('button', { name: 'Add node' }));
+        expect(screen.getByText('Your graph')).toBeTruthy();
+        first.unmount();
+
+        // Simulated refresh: a fresh mount must land back in the custom
+        // editor with A* and the add-node tool, not the default example.
+        renderWorkspace();
+        expect((screen.getByLabelText('Graph source') as HTMLSelectElement).value).toBe('custom');
+        expect((screen.getByLabelText('Algorithm') as HTMLSelectElement).value).toBe('astar');
+        expect(screen.getByRole('button', { name: 'Add node' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByText('Your graph')).toBeTruthy();
+    });
+
+    it('copy/paste/duplicate/undo shortcuts work in the custom editor', () => {
+        const { container } = renderWorkspace();
+        fireEvent.change(screen.getByLabelText('Graph source'), { target: { value: 'custom' } });
+        const nodeCount = () => container.querySelectorAll('g[data-node-label]').length;
+        const before = nodeCount();
+
+        fireEvent.keyDown(window, { key: 'a', ctrlKey: true });
+        fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
+        fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
+        expect(nodeCount()).toBe(before * 2);
+        // Pasted copies got unique names.
+        expect(container.querySelector('g[data-node-label="A2"]')).toBeTruthy();
+
+        fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+        expect(nodeCount()).toBe(before);
+        fireEvent.keyDown(window, { key: 'Z', ctrlKey: true, shiftKey: true });
+        expect(nodeCount()).toBe(before * 2);
     });
 });

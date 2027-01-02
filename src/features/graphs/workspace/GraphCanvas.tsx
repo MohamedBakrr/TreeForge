@@ -51,7 +51,7 @@ export function GraphCanvas({ model, labels, startId, goalId, title, state }: Gr
     const maxY = (ys.length ? Math.max(...ys) : 0) + 72;
     const bounds = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 
-    const viewport = useCanvasViewport({ bounds, autoFit: true, autoFitKey: title, fitPadding: 16 });
+    const viewport = useCanvasViewport({ bounds, autoFit: true, autoFitKey: title, fitPadding: 16, persistKey: 'treeforge:camera:graph-example:v1' });
     const selectionState = useMarqueeSelection({
         viewport,
         nodes: model.nodes.map((node) => ({ id: node.id, x: node.x, y: node.y, radiusX: 21, radiusY: 21 })),

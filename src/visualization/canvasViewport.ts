@@ -113,6 +113,30 @@ interface UseCanvasViewportOptions {
     autoFitKey?: string;
     fitPadding?: number;
     maxFitZoom?: number;
+    /**
+     * localStorage key for the camera. When set, a pan/zoom the user made
+     * is restored on refresh instead of refitting; pressing Fit clears it
+     * so the next visit auto-fits again.
+     */
+    persistKey?: string;
+}
+
+function readPersistedTransform(key: string | undefined): ViewportTransform | null {
+    if (!key) return null;
+    try {
+        const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? 'null');
+        if (typeof parsed !== 'object' || parsed === null) return null;
+        const { zoom, panX, panY } = parsed as Record<string, unknown>;
+        if (
+            typeof zoom !== 'number' || !Number.isFinite(zoom)
+            || typeof panX !== 'number' || !Number.isFinite(panX)
+            || typeof panY !== 'number' || !Number.isFinite(panY)
+            || Math.abs(panX) > 100000 || Math.abs(panY) > 100000
+        ) return null;
+        return { zoom: clampZoom(zoom), panX, panY };
+    } catch {
+        return null;
+    }
 }
 
 /**
@@ -126,14 +150,20 @@ export function useCanvasViewport({
     autoFitKey,
     fitPadding = 32,
     maxFitZoom = 1.5,
+    persistKey,
 }: UseCanvasViewportOptions) {
     const containerRef = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState(() => ({
         width: Math.max(Math.round(bounds.width), 1),
         height: Math.max(Math.round(bounds.height), 1),
     }));
-    const [transform, setTransformState] = useState<ViewportTransform>({ zoom: 1, panX: 0, panY: 0 });
-    const interactedRef = useRef(false);
+    const [restoredTransform] = useState(() => readPersistedTransform(persistKey));
+    const [transform, setTransformState] = useState<ViewportTransform>(
+        () => restoredTransform ?? { zoom: 1, panX: 0, panY: 0 },
+    );
+    // A restored camera counts as "user moved it": auto-fit must not
+    // override the exact place the user left.
+    const interactedRef = useRef(restoredTransform !== null);
     const boundsRef = useRef(bounds);
     const transformRef = useRef(transform);
     const sizeRef = useRef(size);
@@ -173,9 +203,30 @@ export function useCanvasViewport({
     }, []);
 
     const boundsKey = `${bounds.x},${bounds.y},${bounds.width},${bounds.height}`;
+    const firstAutoFitKeyRef = useRef(true);
     useEffect(() => {
+        // On mount a restored camera wins over the initial auto-fit key;
+        // later key changes (example swap) refit as before.
+        if (firstAutoFitKeyRef.current) {
+            firstAutoFitKeyRef.current = false;
+            if (restoredTransform) return;
+        }
         interactedRef.current = false;
-    }, [autoFitKey]);
+    }, [autoFitKey, restoredTransform]);
+
+    // Persist the camera (debounced) once the user has moved it, so a
+    // refresh lands on the same pan/zoom.
+    useEffect(() => {
+        if (!persistKey || !interactedRef.current) return;
+        const timer = window.setTimeout(() => {
+            try {
+                window.localStorage.setItem(persistKey, JSON.stringify(transform));
+            } catch {
+                // Storage blocked: camera simply will not persist.
+            }
+        }, 250);
+        return () => window.clearTimeout(timer);
+    }, [persistKey, transform]);
 
     useEffect(() => {
         if (!autoFit || interactedRef.current) return;
@@ -223,10 +274,18 @@ export function useCanvasViewport({
 
     const fit = useCallback((override?: Rect) => {
         // Fitting re-arms auto-fit: resizes keep the content framed until
-        // the user deliberately pans/zooms away again.
+        // the user deliberately pans/zooms away again. It also forgets
+        // the persisted camera, so a refresh auto-fits too.
         interactedRef.current = false;
+        if (persistKey) {
+            try {
+                window.localStorage.removeItem(persistKey);
+            } catch {
+                // ignore
+            }
+        }
         setTransformState(fitTransform(override ?? boundsRef.current, sizeRef.current, fitPadding, maxFitZoom));
-    }, [fitPadding, maxFitZoom]);
+    }, [fitPadding, maxFitZoom, persistKey]);
 
     const center = useCallback((override?: Rect) => {
         interactedRef.current = true;

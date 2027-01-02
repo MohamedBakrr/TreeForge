@@ -59,7 +59,7 @@ export function GameTreeCanvas({ tree, title, state }: GameTreeCanvasProps) {
 
     const selected = new Set(state.selectedPath ?? []);
     const bounds = { x: 0, y: 0, width, height };
-    const viewport = useCanvasViewport({ bounds, autoFit: true, autoFitKey: title, fitPadding: 16 });
+    const viewport = useCanvasViewport({ bounds, autoFit: true, autoFitKey: title, fitPadding: 16, persistKey: 'treeforge:camera:game-example:v1' });
     const selectionState = useMarqueeSelection({
         viewport,
         nodes: tree.nodes.flatMap((node) => {

@@ -3,6 +3,12 @@ import {
     starterCustomTree,
     validateCustomTree,
 } from '../../trees/general-tree/customTree';
+import {
+    readWorkspaceState,
+    writeWorkspaceState,
+    type KeyValueStorage,
+    type WriteStateResult,
+} from '../../app/workspaceState';
 
 /**
  * Persistence for the user's own general tree. Stored data is re-validated
@@ -12,42 +18,31 @@ import {
 
 const STORAGE_KEY = 'treeforge:custom-tree:v1';
 
-interface KeyValueStorage {
-    getItem(key: string): string | null;
-    setItem(key: string, value: string): void;
-}
-
 export function readCustomTree(
     providedStorage?: KeyValueStorage,
 ): { tree: CustomTreeModel; error: string | null } {
-    try {
-        const storage = providedStorage ?? window.localStorage;
-        const serialized = storage.getItem(STORAGE_KEY);
-        if (serialized === null) return { tree: starterCustomTree(), error: null };
-        const tree = validateCustomTree(JSON.parse(serialized) as unknown);
-        return tree
-            ? { tree, error: null }
-            : {
-                tree: starterCustomTree(),
-                error: 'Saved tree data is invalid. The starter tree has been restored.',
-            };
-    } catch {
-        return {
-            tree: starterCustomTree(),
-            error: 'Saved tree data could not be read. The starter tree has been restored.',
-        };
-    }
+    // Envelope-aware read; legacy raw saves (pre-envelope) still load.
+    const { data, invalid } = readWorkspaceState(
+        STORAGE_KEY,
+        (value) => validateCustomTree(value),
+        providedStorage,
+    );
+    if (data) return { tree: data, error: null };
+    return {
+        tree: starterCustomTree(),
+        error: invalid
+            ? 'Saved tree data is invalid. The starter tree has been restored.'
+            : null,
+    };
 }
 
+/**
+ * Autosave. 'stale' means another tab saved a newer tree after this tab
+ * loaded; the write is refused instead of overwriting it.
+ */
 export function writeCustomTree(
     tree: CustomTreeModel,
     providedStorage?: KeyValueStorage,
-): string | null {
-    try {
-        const storage = providedStorage ?? window.localStorage;
-        storage.setItem(STORAGE_KEY, JSON.stringify(tree));
-        return null;
-    } catch {
-        return 'Tree changes could not be saved in this browser.';
-    }
+): WriteStateResult {
+    return writeWorkspaceState(STORAGE_KEY, tree, providedStorage);
 }

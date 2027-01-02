@@ -1,19 +1,16 @@
 import type { BinaryTreeNode, NodeId } from '../../trees/core/types';
+import {
+    readWorkspaceState,
+    writeWorkspaceState,
+    type KeyValueStorage,
+    type WriteStateResult,
+} from '../../app/workspaceState';
 
 const STORAGE_VERSION = 1;
 
 export interface WorkspaceSnapshot {
     nodes: BinaryTreeNode<number>[];
     rootId: NodeId | null;
-}
-
-interface StoredWorkspaceSnapshot extends WorkspaceSnapshot {
-    version: number;
-}
-
-interface KeyValueStorage {
-    getItem(key: string): string | null;
-    setItem(key: string, value: string): void;
 }
 
 function storageKey(treeType: 'bst' | 'avl') {
@@ -32,7 +29,8 @@ function validateSnapshot(
     value: unknown,
     treeType: 'bst' | 'avl'
 ): WorkspaceSnapshot | null {
-    if (!isRecord(value) || value.version !== STORAGE_VERSION ||
+    if (!isRecord(value) ||
+        (value.version !== undefined && value.version !== STORAGE_VERSION) ||
         !Array.isArray(value.nodes) || !isNullableNodeId(value.rootId)) {
         return null;
     }
@@ -127,37 +125,29 @@ export function readWorkspaceSnapshot(
     treeType: 'bst' | 'avl',
     providedStorage?: KeyValueStorage
 ): { snapshot: WorkspaceSnapshot | null; error: string | null } {
-    try {
-        const storage = providedStorage ?? window.localStorage;
-        const serialized = storage.getItem(storageKey(treeType));
-        if (serialized === null) return { snapshot: null, error: null };
-
-        const snapshot = validateSnapshot(JSON.parse(serialized) as unknown, treeType);
-        return snapshot
-            ? { snapshot, error: null }
-            : { snapshot: null, error: 'Saved workspace data is invalid. The example tree has been restored.' };
-    } catch {
-        return {
-            snapshot: null,
-            error: 'Saved workspace data could not be read. The example tree has been restored.',
-        };
-    }
+    // Envelope-aware read; legacy {version:1,...} saves still load.
+    const { data, invalid } = readWorkspaceState(
+        storageKey(treeType),
+        (value) => validateSnapshot(value, treeType),
+        providedStorage,
+    );
+    if (data) return { snapshot: data, error: null };
+    return {
+        snapshot: null,
+        error: invalid
+            ? 'Saved workspace data is invalid. The example tree has been restored.'
+            : null,
+    };
 }
 
+/**
+ * Autosave. 'stale' means another tab saved a newer tree after this tab
+ * loaded; the write is refused instead of overwriting it.
+ */
 export function writeWorkspaceSnapshot(
     treeType: 'bst' | 'avl',
     snapshot: WorkspaceSnapshot,
     providedStorage?: KeyValueStorage
-): string | null {
-    try {
-        const storage = providedStorage ?? window.localStorage;
-        const storedSnapshot: StoredWorkspaceSnapshot = {
-            version: STORAGE_VERSION,
-            ...snapshot,
-        };
-        storage.setItem(storageKey(treeType), JSON.stringify(storedSnapshot));
-        return null;
-    } catch {
-        return 'Workspace changes could not be saved in this browser.';
-    }
+): WriteStateResult {
+    return writeWorkspaceState(storageKey(treeType), snapshot, providedStorage);
 }
